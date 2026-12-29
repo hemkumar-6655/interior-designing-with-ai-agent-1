@@ -15,6 +15,12 @@ import {
   scrubSecrets,
   verifyGeminiConnectivity,
 } from './server/gemini.ts';
+import {
+  getFirebaseServerSummary,
+  requireAdmin,
+  requireFirebaseAuth,
+  type AuthenticatedRequest,
+} from './server/auth.ts';
 import { validateDesignCommand } from './src/lib/sceneLogic.ts';
 import {
   cancelJobForOwner,
@@ -702,6 +708,24 @@ Keep descriptions crisp, warm, and practical. Respect the user's style, preferre
         code: classified.code,
       });
     }
+  });
+
+  // --- Firebase Authentication & Server-Enforced RBAC Routes ---
+  app.get('/api/auth/config', (_req, res) => {
+    res.json(getFirebaseServerSummary());
+  });
+
+  app.get('/api/auth/me', requireFirebaseAuth, (req: AuthenticatedRequest, res) => {
+    res.json({ user: req.authUser });
+  });
+
+  app.get('/api/admin/overview', requireAdmin, (req: AuthenticatedRequest, res) => {
+    res.json({
+      authorized: true,
+      admin: req.authUser,
+      server: getFirebaseServerSummary(),
+      verifiedAt: new Date().toISOString(),
+    });
   });
 
   if (!isProd) {

@@ -16,6 +16,11 @@ import { PlotPlannerView } from './components/PlotPlannerView';
 import { PreferencesView } from './components/PreferencesView';
 import { ProfileDashboardView } from './components/ProfileDashboardView';
 import { StudioView, type InspectorTab } from './components/StudioView';
+import { ForgotPasswordView, LoginView, RegisterView } from './components/AuthViews';
+import { CustomerAccountSection } from './components/CustomerAccountSection';
+import { AdminDashboardView } from './components/AdminDashboardView';
+import { useAuth } from './context/AuthContext';
+import { syncCloudProjectMeta } from './lib/firestoreService';
 import { applyMoodboardToScene } from './lib/moodboard';
 import { syncActiveFloorIntoBuilding } from './lib/building';
 import { ROOM_TEMPLATES, cloneScene } from './lib/templates';
@@ -73,6 +78,10 @@ const SECTION_HASHES: Record<AppSection, string> = {
   photo: '#/photo',
   moodboard: '#/moodboard',
   preferences: '#/preferences',
+  login: '#/login',
+  register: '#/register',
+  'forgot-password': '#/forgot-password',
+  admin: '#/admin',
 };
 
 function parseSectionFromLocation(): AppSection {
@@ -89,6 +98,10 @@ function parseSectionFromLocation(): AppSection {
   if (hash === '#/photo') return 'photo';
   if (hash === '#/moodboard') return 'moodboard';
   if (hash === '#/preferences') return 'preferences';
+  if (hash === '#/login') return 'login';
+  if (hash === '#/register') return 'register';
+  if (hash === '#/forgot-password') return 'forgot-password';
+  if (hash === '#/admin') return 'admin';
   if (hash === '#' || hash === '#/') return 'landing';
 
   const params = new URLSearchParams(window.location.search);
@@ -98,6 +111,16 @@ function parseSectionFromLocation(): AppSection {
 }
 
 export default function App() {
+  const {
+    authReady,
+    firebaseUser,
+    userRecord,
+    isAuthenticated,
+    isEmailVerified,
+    isAdmin,
+    logout,
+  } = useAuth();
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [preferences, setPreferences] = useState<UserPreferences>(() => loadPreferences());
   const [profile, setProfile] = useState<UserProfile>(() => profileRepository.loadProfile());
   const [projects, setProjects] = useState<ProjectRecord[]>(() => projectRepository.listProjects());
@@ -166,6 +189,20 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
   }, []);
+
+  // Protected route enforcement for Admin Console
+  useEffect(() => {
+    if (!authReady) return;
+    if (section === 'admin') {
+      if (!isAuthenticated) {
+        setLoginNotice('Please sign in with an administrator account to access the Admin Console.');
+        navigate('login', true);
+      } else if (!isAdmin) {
+        showToast('Administrator privileges are required to access the Admin Console.');
+        navigate('profile', true);
+      }
+    }
+  }, [authReady, section, isAuthenticated, isAdmin, navigate, showToast]);
 
   useEffect(() => {
     if (!toast) return;
@@ -559,13 +596,29 @@ export default function App() {
         currentScene,
         activeProjectId,
         `Saved ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
-        thumbnailDataUrl
+        thumbnailDataUrl,
+        firebaseUser ? { ownerId: firebaseUser.uid } : undefined
       );
       setActiveProjectId(saved.id);
       setProjects(projectRepository.listProjects());
-      showToast(`Saved "${saved.name}" in local browser storage`);
+      if (firebaseUser && isEmailVerified) {
+        void syncCloudProjectMeta({
+          ownerId: firebaseUser.uid,
+          projectId: saved.id,
+          name: saved.name,
+          roomType: saved.roomType,
+          status: saved.status ?? 'draft',
+          isFavorite: Boolean(saved.isFavorite),
+          sceneSummary: `${currentScene.dimensions.width}×${currentScene.dimensions.length}m · ${currentScene.items.length} items`,
+        });
+      }
+      showToast(
+        firebaseUser && isEmailVerified
+          ? `Saved "${saved.name}" and synced project metadata`
+          : `Saved "${saved.name}" in local browser storage`
+      );
     },
-    [currentScene, activeProjectId, showToast]
+    [currentScene, activeProjectId, firebaseUser, isEmailVerified, showToast]
   );
 
   const handleRenameProject = useCallback(
@@ -839,6 +892,51 @@ export default function App() {
     setActiveProjectId(undefined);
   }, []);
 
+  if (section === 'login') {
+    return (
+      <LoginView
+        notice={loginNotice}
+        onSuccess={(role) => {
+          setLoginNotice(null);
+          showToast(role === 'ADMIN' ? 'Signed in as Administrator' : 'Welcome back to GRUHABUDDY');
+          navigate(role === 'ADMIN' ? 'admin' : 'profile');
+        }}
+        onNavigateRegister={() => {
+          setLoginNotice(null);
+          navigate('register');
+        }}
+        onNavigateForgot={() => navigate('forgot-password')}
+        onBackHome={() => navigate('landing')}
+      />
+    );
+  }
+
+  if (section === 'register') {
+    return (
+      <RegisterView
+        onSuccess={(role, verificationSent) => {
+          showToast(
+            verificationSent
+              ? 'Account created. Please check your email to verify your address.'
+              : 'Account created and signed in via Google.'
+          );
+          navigate(role === 'ADMIN' ? 'admin' : 'profile');
+        }}
+        onNavigateLogin={() => navigate('login')}
+        onBackHome={() => navigate('landing')}
+      />
+    );
+  }
+
+  if (section === 'forgot-password') {
+    return (
+      <ForgotPasswordView
+        onNavigateLogin={() => navigate('login')}
+        onBackHome={() => navigate('landing')}
+      />
+    );
+  }
+
   if (section === 'landing') {
     return (
       <LandingView
@@ -850,6 +948,15 @@ export default function App() {
         onOpenPlan={() => navigate('plan')}
         onOpenPreferences={() => navigate('preferences')}
         onOpenProfile={() => navigate('profile')}
+        onOpenLogin={() => {
+          setLoginNotice(null);
+          navigate('login');
+        }}
+        onOpenRegister={() => navigate('register')}
+        onOpenAdmin={() => navigate('admin')}
+        isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
+        userDisplayName={userRecord?.fullName || firebaseUser?.displayName || undefined}
       />
     );
   }
@@ -858,11 +965,27 @@ export default function App() {
     <div className="min-h-screen bg-[#F6F4F0] text-[#1C1B19] dark:bg-[#131311] dark:text-[#F2EFE9]">
       <TopBar
         activeSection={section}
-        profileName={profile.name}
-        profileAvatarUrl={profile.avatarDataUrl}
+        profileName={userRecord?.fullName || firebaseUser?.displayName || profile.name}
+        profileEmail={firebaseUser?.email || undefined}
+        profileAvatarUrl={userRecord?.profileImage || profile.avatarDataUrl}
+        isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
+        userRoleLabel={isAuthenticated ? (isAdmin ? 'ADMIN' : 'CUSTOMER') : undefined}
         onNavigate={navigate}
         onNewProject={() => setCustomModalOpen(true)}
+        onLogout={async () => {
+          await logout();
+          showToast('Signed out safely');
+          navigate('landing');
+        }}
       />
+
+      {section === 'admin' && isAdmin && (
+        <AdminDashboardView
+          onBackWorkspace={() => navigate('dashboard')}
+          onToast={showToast}
+        />
+      )}
 
       {(section === 'dashboard' || section === 'templates') && (
         <DashboardView
@@ -887,29 +1010,84 @@ export default function App() {
       )}
 
       {(section === 'profile' || section === 'projects') && (
-        <ProfileDashboardView
-          initialTab={section === 'projects' ? 'projects' : 'overview'}
-          profile={profile}
-          projects={projects}
-          preferences={preferences}
-          storageLabel={projectRepository.storageLabel}
-          onSaveProfile={handleSaveProfile}
-          onUpdatePreferences={setPreferences}
-          onOpenProjectInStudio={handleOpenProject}
-          onRenameProject={handleRenameProject}
-          onDuplicateProject={handleDuplicateProject}
-          onToggleFavorite={handleToggleFavoriteProject}
-          onUpdateProjectStatus={handleUpdateProjectStatus}
-          onRestoreVersion={handleRestoreVersion}
-          onDeleteProject={handleDeleteProject}
-          onExportProject={handleExportProject}
-          onExportAllJson={handleExportJson}
-          onImportJson={handleImportJson}
-          onClearAllProjects={handleClearProjects}
-          onCreateFirstDesign={() => setCustomModalOpen(true)}
-          onExploreTemplates={() => navigate('templates')}
-          onBackToWorkspace={() => navigate('dashboard')}
-        />
+        <>
+          {section === 'profile' && (
+            <div className="mx-auto max-w-[1440px] px-5 pt-8 sm:px-8">
+              {isAuthenticated ? (
+                <CustomerAccountSection
+                  onOpenAdmin={() => navigate('admin')}
+                  onLoggedOut={() => {
+                    showToast('Signed out safely');
+                    navigate('landing');
+                  }}
+                  onToast={showToast}
+                />
+              ) : (
+                <div className="flex flex-col gap-4 rounded-sm border border-[#E0DAD0] bg-white p-6 dark:border-[#322F29] dark:bg-[#191815] sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-xs font-medium text-[#6A573E] dark:text-[#B59C7A]">
+                      Cloud Account &amp; Design Requests
+                    </p>
+                    <h2 className="mt-1 font-display text-2xl font-medium">
+                      Sign in to sync your studio account
+                    </h2>
+                    <p className="mt-1 text-sm text-[#5F5B53] dark:text-[#A6A096]">
+                      Create a free customer account to submit interior design requests, verify your identity, and keep your profile synced across sessions.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate('login')}
+                      className="min-h-[42px] rounded-sm border border-[#D3CBC0] px-5 text-xs font-medium hover:border-[#8A7152] dark:border-[#3A362E] cursor-pointer"
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('register')}
+                      className="min-h-[42px] rounded-sm bg-[#1C1B19] px-5 text-xs font-medium text-[#F6F4F0] hover:bg-[#565A42] dark:bg-[#F2EFE9] dark:text-[#131311] cursor-pointer"
+                    >
+                      Create Account
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <ProfileDashboardView
+            initialTab={section === 'projects' ? 'projects' : 'overview'}
+            profile={
+              isAuthenticated
+                ? {
+                    ...profile,
+                    name: userRecord?.fullName || firebaseUser?.displayName || profile.name,
+                    email: firebaseUser?.email || profile.email,
+                    avatarDataUrl: userRecord?.profileImage || profile.avatarDataUrl,
+                  }
+                : profile
+            }
+            projects={projects}
+            preferences={preferences}
+            storageLabel={isAuthenticated ? 'Cloud Account + Local Studio' : projectRepository.storageLabel}
+            onSaveProfile={handleSaveProfile}
+            onUpdatePreferences={setPreferences}
+            onOpenProjectInStudio={handleOpenProject}
+            onRenameProject={handleRenameProject}
+            onDuplicateProject={handleDuplicateProject}
+            onToggleFavorite={handleToggleFavoriteProject}
+            onUpdateProjectStatus={handleUpdateProjectStatus}
+            onRestoreVersion={handleRestoreVersion}
+            onDeleteProject={handleDeleteProject}
+            onExportProject={handleExportProject}
+            onExportAllJson={handleExportJson}
+            onImportJson={handleImportJson}
+            onClearAllProjects={handleClearProjects}
+            onCreateFirstDesign={() => setCustomModalOpen(true)}
+            onExploreTemplates={() => navigate('templates')}
+            onBackToWorkspace={() => navigate('dashboard')}
+          />
+        </>
       )}
 
       {section === 'library' && (

@@ -1,0 +1,317 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function tokenEmailLower() {
+      return request.auth.token.email is string ? request.auth.token.email.lower() : '';
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && tokenEmailLower() == 'hemkumarmummina2008@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSafeOptionalUrl(val, maxLen) {
+      return val is string && val.size() <= maxLen &&
+        (val.size() == 0 || val.matches('^https://[^\\s]+$'));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phone', 'role',
+          'profileImage', 'accountStatus', 'emailVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phone', 'role',
+          'profileImage', 'accountStatus', 'emailVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 24 &&
+        (data.role == 'CUSTOMER' || data.role == 'ADMIN') &&
+        isSafeOptionalUrl(data.profileImage, 500) &&
+        (data.accountStatus == 'ACTIVE' || data.accountStatus == 'SUSPENDED') &&
+        data.emailVerified is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'grantedAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+        data.grantedAt is timestamp;
+    }
+
+    function isValidRoomType(rt) {
+      return rt in ['living', 'bedroom', 'kitchen', 'dining', 'bathroom', 'office', 'study', 'studio', 'full_home'];
+    }
+
+    function isValidProjectRoomType(rt) {
+      return rt in ['living', 'bedroom', 'kitchen', 'dining', 'bathroom', 'office', 'study', 'studio'];
+    }
+
+    function isValidDesignRequest(data, reqId) {
+      return data.keys().hasAll([
+          'requestId', 'customerId', 'customerName', 'projectTitle',
+          'description', 'roomType', 'budgetUsd', 'projectStatus',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'customerId', 'customerName', 'projectTitle',
+          'description', 'roomType', 'budgetUsd', 'projectStatus',
+          'adminNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId is string && data.requestId == reqId && isValidId(data.requestId) &&
+        data.customerId is string && isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+        data.projectTitle is string && data.projectTitle.size() >= 3 && data.projectTitle.size() <= 100 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 2000 &&
+        isValidRoomType(data.roomType) &&
+        (data.budgetUsd is number && data.budgetUsd >= 0 && data.budgetUsd <= 50000000) &&
+        data.projectStatus in ['pending', 'in_review', 'approved', 'in_progress', 'completed', 'cancelled'] &&
+        data.adminNotes is string && data.adminNotes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProjectRecord(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ownerId', 'name', 'roomType', 'status',
+          'isFavorite', 'sceneSummary', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'projectId', 'ownerId', 'name', 'roomType', 'status',
+          'isFavorite', 'sceneSummary', 'createdAt', 'updatedAt'
+        ]) &&
+        data.projectId is string && data.projectId == projectId && isValidId(data.projectId) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidProjectRoomType(data.roomType) &&
+        data.status in ['draft', 'in_progress', 'completed'] &&
+        data.isFavorite is bool &&
+        data.sceneSummary is string && data.sceneSummary.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, logId) {
+      return data.keys().hasAll([
+          'logId', 'actorUid', 'actorEmail', 'action',
+          'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logId', 'actorUid', 'actorEmail', 'action',
+          'targetType', 'targetId', 'summary', 'createdAt'
+        ]) &&
+        data.logId is string && data.logId == logId && isValidId(data.logId) &&
+        data.actorUid is string && isValidId(data.actorUid) &&
+        data.actorEmail is string && data.actorEmail.size() <= 120 &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+        data.action.matches('^[a-z0-9_]+$') &&
+        data.targetType in ['user', 'design_request', 'project', 'admin', 'auth'] &&
+        data.targetId is string && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 240 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- /users/{uid} (PII isolated to owner & verified admins) ---
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidUser(incoming(), uid) &&
+        isOwner(uid) &&
+        incoming().role == 'CUSTOMER' &&
+        incoming().accountStatus == 'ACTIVE' &&
+        incoming().email.lower() == tokenEmailLower() &&
+        incoming().emailVerified == (request.auth.token.email_verified == true) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'profileImage', 'role', 'accountStatus', 'emailVerified', 'updatedAt'
+            ])
+          ) ||
+          (isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().accountStatus == existing().accountStatus &&
+            incoming().emailVerified == (request.auth.token.email_verified == true) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phone', 'profileImage', 'emailVerified', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // --- /admins/{uid} (Trusted Admin Registry) ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        isValidAdminRecord(incoming(), uid) &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().grantedAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // --- /designRequests/{requestId} ---
+    match /designRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+        (existing().customerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().customerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        isValidDesignRequest(incoming(), requestId) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().projectStatus == 'pending' &&
+        incoming().adminNotes == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidDesignRequest(incoming(), requestId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'projectStatus', 'adminNotes', 'updatedAt'
+            ])
+          ) ||
+          (existing().customerId == request.auth.uid &&
+            existing().projectStatus in ['pending', 'in_review'] &&
+            incoming().projectStatus == existing().projectStatus &&
+            incoming().adminNotes == existing().adminNotes &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'projectTitle', 'description', 'roomType', 'budgetUsd', 'customerName', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(requestId) &&
+        (isAdmin() || (existing().customerId == request.auth.uid && existing().projectStatus == 'pending'));
+    }
+
+    // --- /projects/{projectId} ---
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isVerified() &&
+        isValidId(projectId) &&
+        isValidProjectRecord(incoming(), projectId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() &&
+        isValidId(projectId) &&
+        isValidProjectRecord(incoming(), projectId) &&
+        incoming().projectId == existing().projectId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'roomType', 'status', 'isFavorite', 'sceneSummary', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(projectId) &&
+        (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // --- /activityLogs/{logId} (Immutable Audit Trail) ---
+    match /activityLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidActivityLog(incoming(), logId) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().actorEmail.lower() == tokenEmailLower() &&
+        incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // --- /test/connection (Startup SDK connectivity probe only) ---
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

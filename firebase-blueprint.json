@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Authenticated GRUHABUDDY user account profile storing PII isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "User full display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120,
+          "description": "Verified account email address."
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Optional mobile number in international or local format."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["CUSTOMER", "ADMIN"],
+          "description": "RBAC role. Customers cannot self-assign or modify ADMIN."
+        },
+        "profileImage": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL (https only)."
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"],
+          "description": "Account standing managed by administrators."
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Mirrors Firebase Auth email verification status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-modified timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phone",
+        "role",
+        "profileImage",
+        "accountStatus",
+        "emailVerified",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Trusted allowlist document granting administrator privileges when matched with a verified auth session.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "grantedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "grantedAt"]
+    },
+    "DesignRequest": {
+      "title": "Design Request",
+      "description": "Customer interior design project consultation request.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "projectTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["living", "bedroom", "kitchen", "dining", "bathroom", "office", "study", "studio", "full_home"]
+        },
+        "budgetUsd": {
+          "type": "number"
+        },
+        "projectStatus": {
+          "type": "string",
+          "enum": ["pending", "in_review", "approved", "in_progress", "completed", "cancelled"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "customerId",
+        "customerName",
+        "projectTitle",
+        "description",
+        "roomType",
+        "budgetUsd",
+        "projectStatus",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectRecord": {
+      "title": "Saved Project",
+      "description": "Cloud-synced GRUHABUDDY 3D room design project owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "roomType": {
+          "type": "string",
+          "enum": ["living", "bedroom", "kitchen", "dining", "bathroom", "office", "study", "studio"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "in_progress", "completed"]
+        },
+        "isFavorite": {
+          "type": "boolean"
+        },
+        "sceneSummary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "ownerId",
+        "name",
+        "roomType",
+        "status",
+        "isFavorite",
+        "sceneSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "Activity Log",
+      "description": "Immutable audit event recording key account, design request, and administrative actions.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "action": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["user", "design_request", "project", "admin", "auth"]
+        },
+        "targetId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "logId",
+        "actorUid",
+        "actorEmail",
+        "action",
+        "targetType",
+        "targetId",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profiles (PII restricted to owner and admins)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator allowlist documents (verified admins only)."
+    },
+    "/designRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DesignRequest" },
+      "description": "Customer interior design requests scoped to customerId and admins."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectRecord" },
+      "description": "Cloud-synced 3D studio project metadata scoped to ownerId and admins."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable authentication and admin audit log entries."
+    }
+  }
+}

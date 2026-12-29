@@ -1,8 +1,8 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import path from "path";
-import { fileURLToPath } from "url";
+import path2 from "path";
+import { fileURLToPath as fileURLToPath2 } from "url";
 
 // src/lib/catalog.ts
 var WALL_PALETTE = [
@@ -1480,6 +1480,105 @@ async function runGeminiWithRetry(operation, options = {}) {
     }
   }
   throw lastErr;
+}
+
+// server/auth.ts
+import { getApp, getApps, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+var __filename = fileURLToPath(import.meta.url);
+var __dirname = path.dirname(__filename);
+var DEFAULT_BOOTSTRAP_ADMIN_EMAIL = "hemkumarmummina2008@gmail.com";
+function readFirebaseProjectId() {
+  try {
+    const configPath = path.resolve(__dirname, "..", "firebase-applet-config.json");
+    if (!fs.existsSync(configPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+    if (typeof raw.projectId === "string" && raw.projectId.trim() && raw.projectId !== "remixed-project-id") {
+      return raw.projectId.trim();
+    }
+  } catch {
+  }
+  return null;
+}
+var projectId = readFirebaseProjectId();
+var adminApp = projectId ? getApps().length > 0 ? getApp() : initializeApp({ projectId }) : null;
+function getConfiguredAdminEmails() {
+  const envVal = process.env.ADMIN_EMAILS ?? "";
+  const set = /* @__PURE__ */ new Set();
+  for (const part of envVal.split(",")) {
+    const cleaned = part.trim().toLowerCase();
+    if (cleaned) set.add(cleaned);
+  }
+  set.add(DEFAULT_BOOTSTRAP_ADMIN_EMAIL.toLowerCase());
+  return set;
+}
+async function verifyFirebaseBearerToken(req) {
+  if (!adminApp) return null;
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) return null;
+  const decoded = await getAuth(adminApp).verifyIdToken(idToken);
+  const email = typeof decoded.email === "string" ? decoded.email.trim().toLowerCase() : "";
+  const emailVerified = decoded.email_verified === true;
+  const hasAdminClaim = decoded.admin === true || decoded.role === "ADMIN" || Array.isArray(decoded.roles) && decoded.roles.includes("ADMIN");
+  const adminEmails = getConfiguredAdminEmails();
+  const isEnvAdmin = emailVerified && Boolean(email) && adminEmails.has(email);
+  const isAdmin = emailVerified && (hasAdminClaim || isEnvAdmin);
+  const authSource = emailVerified && hasAdminClaim ? "custom_claim" : isEnvAdmin ? "admin_emails" : "customer";
+  return {
+    uid: decoded.uid,
+    email,
+    emailVerified,
+    role: isAdmin ? "ADMIN" : "CUSTOMER",
+    isAdmin,
+    authSource
+  };
+}
+async function requireFirebaseAuth(req, res, next) {
+  try {
+    const verified = await verifyFirebaseBearerToken(req);
+    if (!verified) {
+      res.status(401).json({
+        error: "Authentication required. Please sign in to continue.",
+        code: "unauthenticated"
+      });
+      return;
+    }
+    req.authUser = verified;
+    next();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Invalid token";
+    console.warn("[auth] token verification failed:", message.slice(0, 140));
+    res.status(401).json({
+      error: "Your session has expired or is invalid. Please sign in again.",
+      code: "invalid_token"
+    });
+  }
+}
+async function requireAdmin(req, res, next) {
+  await requireFirebaseAuth(req, res, () => {
+    if (!req.authUser?.isAdmin) {
+      res.status(403).json({
+        error: "Administrator privileges are required for this action.",
+        code: "forbidden"
+      });
+      return;
+    }
+    next();
+  });
+}
+function getFirebaseServerSummary() {
+  const adminEmails = getConfiguredAdminEmails();
+  return {
+    configured: Boolean(adminApp),
+    projectId: projectId ?? null,
+    adminEmailsConfigured: process.env.ADMIN_EMAILS ? true : false,
+    adminCountConfigured: adminEmails.size
+  };
 }
 
 // src/lib/sceneLogic.ts
@@ -3541,8 +3640,8 @@ function buildCuratedMoodboard(params) {
 }
 
 // server.ts
-var __filename = fileURLToPath(import.meta.url);
-var __dirname = path.dirname(__filename);
+var __filename2 = fileURLToPath2(import.meta.url);
+var __dirname2 = path2.dirname(__filename2);
 var PORT = Number(process.env.PORT) || 3e3;
 var isProd = process.env.NODE_ENV === "production";
 var VALID_ASSETS_SUMMARY = ASSET_CATALOG.filter((a) => Boolean(a.modelId)).map(
@@ -4108,6 +4207,20 @@ Keep descriptions crisp, warm, and practical. Respect the user's style, preferre
       });
     }
   });
+  app.get("/api/auth/config", (_req, res) => {
+    res.json(getFirebaseServerSummary());
+  });
+  app.get("/api/auth/me", requireFirebaseAuth, (req, res) => {
+    res.json({ user: req.authUser });
+  });
+  app.get("/api/admin/overview", requireAdmin, (req, res) => {
+    res.json({
+      authorized: true,
+      admin: req.authUser,
+      server: getFirebaseServerSummary(),
+      verifiedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+  });
   if (!isProd) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
@@ -4116,10 +4229,10 @@ Keep descriptions crisp, warm, and practical. Respect the user's style, preferre
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, "dist");
+    const distPath = path2.resolve(__dirname2, "dist");
     app.use(express.static(distPath));
     app.get("*", (_req, res) => {
-      res.sendFile(path.resolve(distPath, "index.html"));
+      res.sendFile(path2.resolve(distPath, "index.html"));
     });
   }
   app.listen(PORT, "0.0.0.0", () => {

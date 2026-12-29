@@ -35,6 +35,12 @@ interface LandingViewProps {
   onOpenPlan: () => void;
   onOpenPreferences: () => void;
   onOpenProfile?: () => void;
+  onOpenLogin?: () => void;
+  onOpenRegister?: () => void;
+  onOpenAdmin?: () => void;
+  isAuthenticated?: boolean;
+  isAdmin?: boolean;
+  userDisplayName?: string;
 }
 
 const CHAPTER_STOPS: { id: ResidenceStopId; label: string; scrollFraction: number }[] = [
@@ -54,6 +60,12 @@ export function LandingView({
   onOpenPlan,
   onOpenPreferences,
   onOpenProfile,
+  onOpenLogin,
+  onOpenRegister,
+  onOpenAdmin,
+  isAuthenticated = false,
+  isAdmin = false,
+  userDisplayName,
 }: LandingViewProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HeroResidenceHandle | null>(null);
@@ -259,18 +271,47 @@ export function LandingView({
             </a>
           </nav>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setSignInOpen(true)}
-              className={`hidden md:inline-flex items-center justify-center rounded-sm border px-4 py-1.5 text-xs font-medium tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                isDarkSurface
-                  ? 'border-[#544F46] text-[#F2EFE9] hover:border-[#B59C7A] hover:text-[#B59C7A]'
-                  : 'border-[#1C1B19]/25 text-[#1C1B19] hover:border-[#1C1B19] hover:bg-[#1C1B19] hover:text-[#F6F4F0]'
-              }`}
-            >
-              Sign In
-            </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {isAuthenticated ? (
+              <button
+                type="button"
+                onClick={() => (isAdmin && onOpenAdmin ? onOpenAdmin() : onOpenProfile ? onOpenProfile() : onStartDesigning())}
+                className={`hidden md:inline-flex items-center justify-center rounded-sm border px-4 py-1.5 text-xs font-medium tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isDarkSurface
+                    ? 'border-[#544F46] text-[#F2EFE9] hover:border-[#B59C7A] hover:text-[#B59C7A]'
+                    : 'border-[#1C1B19]/25 text-[#1C1B19] hover:border-[#1C1B19] hover:bg-[#1C1B19] hover:text-[#F6F4F0]'
+                }`}
+              >
+                {isAdmin ? 'Admin Console' : userDisplayName ? userDisplayName.split(' ')[0] : 'My Account'}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => (onOpenLogin ? onOpenLogin() : setSignInOpen(true))}
+                  className={`hidden md:inline-flex items-center justify-center rounded-sm border px-4 py-1.5 text-xs font-medium tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isDarkSurface
+                      ? 'border-[#544F46] text-[#F2EFE9] hover:border-[#B59C7A] hover:text-[#B59C7A]'
+                      : 'border-[#1C1B19]/25 text-[#1C1B19] hover:border-[#1C1B19] hover:bg-[#1C1B19] hover:text-[#F6F4F0]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                {onOpenRegister && (
+                  <button
+                    type="button"
+                    onClick={onOpenRegister}
+                    className={`hidden md:inline-flex items-center justify-center rounded-sm px-4 py-1.5 text-xs font-medium tracking-[0.02em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isDarkSurface
+                        ? 'bg-[#F2EFE9] text-[#131311] hover:bg-[#B59C7A]'
+                        : 'bg-[#1C1B19] text-[#F6F4F0] hover:bg-[#565A42]'
+                    }`}
+                  >
+                    Register
+                  </button>
+                )}
+              </>
+            )}
             <button
               type="button"
               onClick={() => setMobileNavOpen((prev) => !prev)}
@@ -316,16 +357,45 @@ export function LandingView({
               >
                 About
               </a>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  setSignInOpen(true);
-                }}
-                className="mt-2 min-h-[44px] rounded-sm bg-[#1C1B19] px-4 text-left text-sm font-medium text-[#F6F4F0]"
-              >
-                Sign In
-              </button>
+              {isAuthenticated ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false);
+                    if (isAdmin && onOpenAdmin) onOpenAdmin();
+                    else if (onOpenProfile) onOpenProfile();
+                    else onStartDesigning();
+                  }}
+                  className="mt-2 min-h-[44px] rounded-sm bg-[#1C1B19] px-4 text-left text-sm font-medium text-[#F6F4F0]"
+                >
+                  {isAdmin ? 'Admin Console' : 'My Account'}
+                </button>
+              ) : (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      if (onOpenLogin) onOpenLogin();
+                      else setSignInOpen(true);
+                    }}
+                    className="min-h-[44px] rounded-sm border border-[#1C1B19]/25 px-4 text-sm font-medium"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false);
+                      if (onOpenRegister) onOpenRegister();
+                      else setSignInOpen(true);
+                    }}
+                    className="min-h-[44px] rounded-sm bg-[#1C1B19] px-4 text-sm font-medium text-[#F6F4F0]"
+                  >
+                    Register
+                  </button>
+                </div>
+              )}
             </nav>
           </div>
         )}
