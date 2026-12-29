@@ -39,8 +39,15 @@ service cloud.firestore {
       return isVerified() && tokenEmailLower() == 'hemkumarmummina2008@gmail.com';
     }
 
+    function hasAdminCustomClaim() {
+      return request.auth.token.admin == true ||
+        request.auth.token.role == 'ADMIN' ||
+        (request.auth.token.roles is list && 'ADMIN' in request.auth.token.roles);
+    }
+
     function isAdmin() {
       return isVerified() && (
+        hasAdminCustomClaim() ||
         isBootstrappedAdmin() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );

@@ -19,8 +19,18 @@ import {
   getFirebaseServerSummary,
   requireAdmin,
   requireFirebaseAuth,
+  verifyFirebaseBearerToken,
   type AuthenticatedRequest,
+  type VerifiedAuthUser,
 } from './server/auth.ts';
+import {
+  executeMcpTool,
+  getMcpManifest,
+  handleMcpJsonRpc,
+  toGeminiFunctionTools,
+  type McpExecutionContext,
+  type NavSectionId,
+} from './server/mcp.ts';
 import { validateDesignCommand } from './src/lib/sceneLogic.ts';
 import {
   cancelJobForOwner,
@@ -726,6 +736,225 @@ Keep descriptions crisp, warm, and practical. Respect the user's style, preferre
       server: getFirebaseServerSummary(),
       verifiedAt: new Date().toISOString(),
     });
+  });
+
+  // --- Model Context Protocol (MCP 2025-03-26) HTTP JSON-RPC Server ---
+  const mcpRateLimit = createRateLimiter({ windowMs: 60_000, maxRequests: 90, label: 'MCP' });
+
+  async function resolveOptionalAuthUser(req: express.Request): Promise<VerifiedAuthUser | null> {
+    try {
+      return await verifyFirebaseBearerToken(req);
+    } catch {
+      return null;
+    }
+  }
+
+  function sanitizeActiveRoomSummary(raw: unknown): McpExecutionContext['activeRoomSummary'] {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const obj = raw as Record<string, unknown>;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Number(v.toFixed(2)) : undefined);
+    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+    return {
+      name: str(obj.name, 80),
+      roomType: str(obj.roomType, 32),
+      width: num(obj.width),
+      length: num(obj.length),
+      height: num(obj.height),
+      itemCount: typeof obj.itemCount === 'number' && Number.isFinite(obj.itemCount) ? Math.max(0, Math.round(obj.itemCount)) : undefined,
+      floorMaterial: str(obj.floorMaterial, 40),
+      wallFinish: str(obj.wallFinish, 40),
+      lightingPreset: str(obj.lightingPreset, 40),
+      estimatedTotalUsd: num(obj.estimatedTotalUsd),
+    };
+  }
+
+  app.get('/api/mcp', mcpRateLimit, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getMcpManifest());
+  });
+
+  app.post('/api/mcp', mcpRateLimit, async (req, res) => {
+    const authUser = await resolveOptionalAuthUser(req);
+    const { status, response } = handleMcpJsonRpc(req.body, { authUser });
+    if (response === null) {
+      res.status(status).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(status).json(response);
+  });
+
+  // --- Site-Wide GruhaBuddy Chatbot powered by Gemini + MCP Tools ---
+  const CHAT_SYSTEM_INSTRUCTION = `You are the GruhaBuddy Studio Concierge — a warm, concise, knowledgeable interior design assistant built directly into GRUHABUDDY.
+You are connected to the GruhaBuddy Model Context Protocol (MCP) toolset. Use MCP tools whenever a question asks about catalog furniture, pricing, materials, wall colors, lighting presets, room templates, budget estimates, the user's current active room, studio pages, or account/RBAC help.
+Guidelines:
+- Keep answers crisp, helpful, and easy to scan (short paragraphs or compact bullet lists; avoid wide markdown tables because replies appear inside a compact side drawer).
+- When citing furniture or material prices, use exact USD figures returned by MCP tools.
+- When helpful, call navigate_to_section so the user gets a one-click button to jump right into that page (never suggest admin unless the caller is verified ADMIN).
+- Never invent catalog items, private user records, or API keys.
+- If a user wants to edit the active 3D scene directly, mention they can open the 3D Studio's AI Design tab or use the navigation button you provide.`;
+
+  app.post('/api/chat', aiRateLimit, async (req, res) => {
+    const body = (req.body ?? {}) as {
+      messages?: unknown;
+      context?: { currentSection?: unknown; activeRoomSummary?: unknown };
+    };
+
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      res.status(400).json({ error: 'Please send at least one message.' });
+      return;
+    }
+
+    const sanitizedMessages = body.messages
+      .slice(-12)
+      .map((entry) => {
+        const obj = entry as { role?: unknown; text?: unknown };
+        const role = obj?.role === 'assistant' ? 'assistant' : 'user';
+        const text = typeof obj?.text === 'string' ? obj.text.trim().slice(0, 1000) : '';
+        return text ? { role, text } : null;
+      })
+      .filter((m): m is { role: 'user' | 'assistant'; text: string } => m !== null);
+
+    if (sanitizedMessages.length === 0 || sanitizedMessages[sanitizedMessages.length - 1].role !== 'user') {
+      res.status(400).json({ error: 'Please enter a valid message.' });
+      return;
+    }
+
+    const ctx = getGeminiContext();
+    if (!ctx) {
+      res.status(503).json({
+        error: getMissingKeyMessage('The GruhaBuddy Studio Chatbot'),
+        code: 'missing_key',
+      });
+      return;
+    }
+
+    const authUser = await resolveOptionalAuthUser(req);
+    const currentSection =
+      typeof body.context?.currentSection === 'string'
+        ? body.context.currentSection.trim().slice(0, 32)
+        : 'landing';
+    const activeRoomSummary = sanitizeActiveRoomSummary(body.context?.activeRoomSummary);
+    const mcpCtx: McpExecutionContext = { authUser, currentSection, activeRoomSummary };
+
+    const geminiTools = toGeminiFunctionTools();
+    const systemInstruction = `${CHAT_SYSTEM_INSTRUCTION}\n\nCurrent UI section: ${currentSection}\nVisitor auth status: ${
+      authUser ? `${authUser.role} (verified=${authUser.emailVerified})` : 'VISITOR (not signed in)'
+    }`;
+
+    const initialInput = sanitizedMessages.map((m) => ({
+      type: m.role === 'user' ? ('user_input' as const) : ('model_output' as const),
+      content: [{ type: 'text' as const, text: m.text }],
+    }));
+
+    const toolTraces: Array<{
+      name: string;
+      arguments: Record<string, unknown>;
+      summary: string;
+      isError?: boolean;
+      resultPreview: string;
+    }> = [];
+    const suggestedActions: Array<{ label: string; section: NavSectionId }> = [];
+
+    const requestAbort = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) requestAbort.abort();
+    });
+
+    try {
+      let historySteps: Array<Record<string, unknown>> = initialInput;
+      let latestInteraction = await ctx.ai.interactions.create(
+        {
+          model: DEFAULT_GEMINI_MODEL,
+          system_instruction: systemInstruction,
+          input: historySteps as never,
+          tools: geminiTools as never,
+          store: false,
+          generation_config: { thinking_level: 'minimal' },
+        },
+        {
+          timeout_ms: 20_000,
+          retries: { strategy: 'none' },
+          signal: requestAbort.signal,
+        }
+      );
+
+      const MAX_TOOL_ROUNDS = 2;
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const steps = (latestInteraction.steps ?? []) as Array<Record<string, unknown>>;
+        const fnCalls = steps.filter((s) => s.type === 'function_call');
+        if (fnCalls.length === 0) break;
+
+        const fnResults: Array<Record<string, unknown>> = [];
+        for (const call of fnCalls) {
+          const callName = typeof call.name === 'string' ? call.name : '';
+          const callId = typeof call.id === 'string' ? call.id : `call_${round}_${fnResults.length}`;
+          const callArgs =
+            call.arguments && typeof call.arguments === 'object' && !Array.isArray(call.arguments)
+              ? (call.arguments as Record<string, unknown>)
+              : {};
+
+          const executed = executeMcpTool(callName, callArgs, mcpCtx);
+          if (executed.suggestedAction && !suggestedActions.some((a) => a.section === executed.suggestedAction!.section)) {
+            suggestedActions.push(executed.suggestedAction);
+          }
+
+          const rawResultText = executed.content.map((c) => c.text).join('\n');
+          toolTraces.push({
+            name: callName,
+            arguments: callArgs,
+            summary: executed.summary,
+            ...(executed.isError ? { isError: true } : {}),
+            resultPreview: rawResultText.slice(0, 600),
+          });
+
+          fnResults.push({
+            type: 'function_result',
+            call_id: callId,
+            name: callName,
+            result: rawResultText,
+          });
+        }
+
+        historySteps = [...historySteps, ...steps, ...fnResults];
+        latestInteraction = await ctx.ai.interactions.create(
+          {
+            model: DEFAULT_GEMINI_MODEL,
+            system_instruction: systemInstruction,
+            input: historySteps as never,
+            tools: geminiTools as never,
+            store: false,
+            generation_config: { thinking_level: 'minimal' },
+          },
+          {
+            timeout_ms: 20_000,
+            retries: { strategy: 'none' },
+            signal: requestAbort.signal,
+          }
+        );
+      }
+
+      recordGeminiSuccess(ctx.keyHash, ctx.keySource);
+      const replyText =
+        latestInteraction.output_text?.trim() ||
+        'I checked the studio tools for you. Could you share a bit more detail about the room or style you have in mind?';
+
+      res.json({
+        reply: replyText,
+        toolCalls: toolTraces,
+        suggestedActions,
+      });
+    } catch (err: unknown) {
+      const classified = classifyGeminiError(err);
+      recordGeminiFailure(ctx.keyHash, ctx.keySource, classified);
+      if (classified.code === 'upstream_error') {
+        console.error('Chatbot error:', scrubSecrets(err instanceof Error ? err.message : classified.code));
+      }
+      res.status(classified.httpStatus).json({
+        error: classified.message,
+        code: classified.code,
+      });
+    }
   });
 
   if (!isProd) {

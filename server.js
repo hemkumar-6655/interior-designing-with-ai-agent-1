@@ -1883,6 +1883,1239 @@ function validateDesignCommand(raw) {
   }
 }
 
+// src/lib/building.ts
+var DEFAULT_SLAB_THICKNESS = 0.22;
+var STAIRCASE_MATERIAL_PRESETS = {
+  oak: { label: "European Oak", color: "#C2A37D", accentColor: "#2E2B27", roughness: 0.56, metalness: 0.04 },
+  walnut: { label: "Smoked Walnut", color: "#6E513B", accentColor: "#292622", roughness: 0.5, metalness: 0.05 },
+  travertine: { label: "Honed Travertine", color: "#D8CFC2", accentColor: "#9C805E", roughness: 0.44, metalness: 0.04 },
+  marble: { label: "Calacatta Marble", color: "#EAE6DF", accentColor: "#8A7152", roughness: 0.26, metalness: 0.08 },
+  concrete: { label: "Architectural Concrete", color: "#9E9991", accentColor: "#2E2D2A", roughness: 0.84, metalness: 0.04 },
+  steel: { label: "Blackened Steel", color: "#3B3935", accentColor: "#9A805F", roughness: 0.34, metalness: 0.82 }
+};
+
+// src/lib/templates.ts
+function makeItems(dims, specs) {
+  const list = [];
+  for (let i = 0; i < specs.length; i++) {
+    const s = specs[i];
+    const item = createSceneItemFromAsset(s.assetId, dims, {
+      id: s.id ?? `tpl_item_${i + 1}`,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      rotationY: s.rotationY,
+      scale: s.scale,
+      variantId: s.variantId
+    });
+    if (item) list.push(item);
+  }
+  return list;
+}
+var nowIso = "2026-12-28T00:00:00.000Z";
+var livingDims = { width: 6.4, length: 5.4, height: 3.1 };
+var livingScene = {
+  id: "tpl_living_scene",
+  name: "Architectural Living Room",
+  roomType: "living",
+  dimensions: livingDims,
+  openings: [
+    { id: "w1", type: "window", wall: "west", offset: -0.2, width: 3, height: 2.35, sillHeight: 0.25 },
+    { id: "d1", type: "door", wall: "east", offset: 1.85, width: 0.96, height: 2.2, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#DDD5C7",
+    wallFinish: "warm_stone",
+    accentWallColor: "#CFC4B2",
+    accentWallSide: "north",
+    floorMaterial: "european_oak",
+    floorColorTint: "#B49570",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F0ECE4",
+    showCeiling: true
+  },
+  lighting: {
+    preset: "golden_hour",
+    brightness: 0.96,
+    exposure: 0.92,
+    warmth: 0.65
+  },
+  items: makeItems(livingDims, [
+    { id: "liv_rug", assetId: "asset_rug", x: -0.25, z: -0.15, scale: 1.12, variantId: "stone_border" },
+    { id: "liv_sofa", assetId: "asset_sofa_l", x: -0.55, z: -0.95, rotationY: 0, variantId: "linen_sand" },
+    { id: "liv_coffee", assetId: "asset_coffee_travertine", x: -0.15, z: 0.25, rotationY: 0, variantId: "honed_travertine" },
+    { id: "liv_chair", assetId: "asset_armchair_boucle", x: 1.45, z: 0.45, rotationY: -Math.PI * 0.68, variantId: "olive_linen" },
+    { id: "liv_side", assetId: "asset_side_plinth", x: -2.35, z: -1.15, variantId: "walnut" },
+    { id: "liv_table_lamp", assetId: "asset_table_lamp", x: -2.35, y: 0.54, z: -1.15, variantId: "raw_clay" },
+    { id: "liv_media", assetId: "asset_media_console", x: 2.86, z: -0.15, rotationY: -Math.PI / 2, scale: 0.88, variantId: "walnut_matte" },
+    { id: "liv_floor_lamp", assetId: "asset_floor_lamp", x: 1.95, z: -1.78, rotationY: -0.65, variantId: "bronze_linen" },
+    { id: "liv_pendant", assetId: "asset_pendant", x: -0.15, z: 0.2, variantId: "alabaster_bronze" },
+    { id: "liv_plant", assetId: "asset_olive_tree", x: -2.38, z: 1.65, variantId: "limestone_pot" },
+    { id: "liv_art", assetId: "asset_wall_art", x: -0.2, y: 1.68, z: -2.62, scale: 1.25, variantId: "earth_oak" },
+    { id: "liv_shelf", assetId: "asset_bookshelf", x: 2.15, z: -2.42, rotationY: 0, scale: 0.92, variantId: "dark_walnut" }
+  ]),
+  updatedAt: nowIso
+};
+var bedroomDims = { width: 5, length: 4.8, height: 2.95 };
+var bedroomScene = {
+  id: "tpl_bedroom_scene",
+  name: "Serene Primary Bedroom",
+  roomType: "bedroom",
+  dimensions: bedroomDims,
+  openings: [
+    { id: "bw1", type: "window", wall: "west", offset: 0, width: 2.6, height: 2.2, sillHeight: 0.25 },
+    { id: "bd1", type: "door", wall: "east", offset: 1.35, width: 0.92, height: 2.15, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#E3DCD0",
+    wallFinish: "warm_stone",
+    floorMaterial: "herringbone_oak",
+    floorColorTint: "#BE9F78",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F3F1EC",
+    showCeiling: true
+  },
+  lighting: { preset: "morning_daylight", brightness: 1.08, exposure: 1.05, warmth: 0.52 },
+  items: makeItems(bedroomDims, [
+    { assetId: "asset_rug", x: 0, z: -0.25, scale: 1, variantId: "stone_border" },
+    { assetId: "asset_bed_platform", x: 0, z: -1.15, variantId: "ivory_oak" },
+    { assetId: "asset_side_plinth", x: -1.45, z: -1.8, variantId: "travertine" },
+    { assetId: "asset_side_plinth", x: 1.45, z: -1.8, variantId: "travertine" },
+    { assetId: "asset_wardrobe", x: 1.35, z: 2.02, rotationY: Math.PI, variantId: "linen_lacquer" },
+    { assetId: "asset_armchair_boucle", x: -1.6, z: 1.15, rotationY: 0.75, variantId: "olive_linen" },
+    { assetId: "asset_olive_tree", x: -1.9, z: -1.65, scale: 0.85, variantId: "limestone_pot" },
+    { assetId: "asset_pendant", x: 0, z: -0.1, variantId: "alabaster_bronze" },
+    { assetId: "asset_wall_art", x: 0, y: 1.75, z: -2.32, variantId: "earth_oak" }
+  ]),
+  updatedAt: nowIso
+};
+var kitchenDims = { width: 5.6, length: 4.8, height: 3.05 };
+var kitchenScene = {
+  id: "tpl_kitchen_scene",
+  name: "Monolith Limestone Kitchen",
+  roomType: "kitchen",
+  dimensions: kitchenDims,
+  openings: [
+    { id: "kw1", type: "window", wall: "west", offset: 0.2, width: 2.5, height: 2.1, sillHeight: 0.4 },
+    { id: "kd1", type: "door", wall: "east", offset: 1.4, width: 0.96, height: 2.2, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#E8E2D7",
+    wallFinish: "limewash_ivory",
+    floorMaterial: "honed_travertine",
+    floorColorTint: "#D8CFC2",
+    ceilingFinish: "warm_plaster",
+    ceilingColor: "#E8E2D7",
+    showCeiling: true
+  },
+  lighting: { preset: "studio_neutral", brightness: 1.15, exposure: 1.08, warmth: 0.42 },
+  items: makeItems(kitchenDims, [
+    { assetId: "asset_kitchen_run", x: -0.35, z: -2, variantId: "walnut_stone" },
+    { assetId: "asset_fridge", x: 2, z: -1.95, variantId: "panel_walnut" },
+    { assetId: "asset_kitchen_island", x: 0, z: 0.2, variantId: "limestone_bronze" },
+    { assetId: "asset_dining_chair", x: -0.75, z: 1.05, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0, z: 1.05, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0.75, z: 1.05, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_pendant", x: -0.55, z: 0.2, scale: 0.78, variantId: "alabaster_bronze" },
+    { assetId: "asset_pendant", x: 0.55, z: 0.2, scale: 0.78, variantId: "alabaster_bronze" },
+    { assetId: "asset_olive_tree", x: -2.15, z: 1.65, scale: 0.9, variantId: "limestone_pot" }
+  ]),
+  updatedAt: nowIso
+};
+var diningDims = { width: 5.4, length: 4.8, height: 3.05 };
+var diningScene = {
+  id: "tpl_dining_scene",
+  name: "Gallery Dining Room",
+  roomType: "dining",
+  dimensions: diningDims,
+  openings: [
+    { id: "dw1", type: "window", wall: "west", offset: -0.1, width: 2.8, height: 2.25, sillHeight: 0.3 },
+    { id: "dd1", type: "door", wall: "east", offset: 1.4, width: 0.95, height: 2.18, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#DDD5C8",
+    wallFinish: "warm_stone",
+    floorMaterial: "european_oak",
+    floorColorTint: "#C4A886",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F3F1EC",
+    showCeiling: true
+  },
+  lighting: { preset: "golden_hour", brightness: 1.08, exposure: 1.06, warmth: 0.68 },
+  items: makeItems(diningDims, [
+    { assetId: "asset_rug", x: 0, z: 0, scale: 1.1, variantId: "oatmeal_weave" },
+    { assetId: "asset_dining_table", x: 0, z: 0, variantId: "smoked_oak" },
+    { assetId: "asset_dining_chair", x: -0.7, z: -0.78, rotationY: 0, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0, z: -0.78, rotationY: 0, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0.7, z: -0.78, rotationY: 0, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: -0.7, z: 0.78, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0, z: 0.78, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: 0.7, z: 0.78, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_pendant", x: 0, z: 0, scale: 1.15, variantId: "alabaster_bronze" },
+    { assetId: "asset_bookshelf", x: 1.75, z: -2.12, variantId: "dark_walnut" },
+    { assetId: "asset_wall_art", x: -0.35, y: 1.65, z: -2.32, scale: 1.15, variantId: "minimal_slate" },
+    { assetId: "asset_olive_tree", x: -2.05, z: -1.7, variantId: "limestone_pot" }
+  ]),
+  updatedAt: nowIso
+};
+var bathroomDims = { width: 4, length: 3.8, height: 2.85 };
+var bathroomScene = {
+  id: "tpl_bathroom_scene",
+  name: "Limestone Spa Bathroom",
+  roomType: "bathroom",
+  dimensions: bathroomDims,
+  openings: [
+    { id: "btw1", type: "window", wall: "west", offset: -0.4, width: 1.6, height: 1.4, sillHeight: 1 },
+    { id: "btd1", type: "door", wall: "east", offset: 1, width: 0.85, height: 2.1, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#DDD5C9",
+    wallFinish: "warm_stone",
+    floorMaterial: "terrazzo_stone",
+    floorColorTint: "#D2CCC2",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F3F1EC",
+    showCeiling: true
+  },
+  lighting: { preset: "morning_daylight", brightness: 1.14, exposure: 1.08, warmth: 0.35 },
+  items: makeItems(bathroomDims, [
+    { assetId: "asset_bathtub", x: -0.8, z: -0.85, rotationY: 0, variantId: "matte_ivory" },
+    { assetId: "asset_bath_vanity", x: 0.9, z: -1.55, variantId: "travertine_oak" },
+    { assetId: "asset_side_plinth", x: -1.45, z: 0.4, scale: 0.8, variantId: "travertine" },
+    { assetId: "asset_olive_tree", x: 1.35, z: 1.25, scale: 0.72, variantId: "limestone_pot" },
+    { assetId: "asset_pendant", x: -0.5, z: -0.6, scale: 0.72, variantId: "alabaster_bronze" }
+  ]),
+  updatedAt: nowIso
+};
+var officeDims = { width: 4.6, length: 4.2, height: 2.95 };
+var officeScene = {
+  id: "tpl_office_scene",
+  name: "Architectural Home Office",
+  roomType: "office",
+  dimensions: officeDims,
+  openings: [
+    { id: "ow1", type: "window", wall: "west", offset: 0, width: 2.2, height: 2, sillHeight: 0.45 },
+    { id: "od1", type: "door", wall: "east", offset: 1.15, width: 0.9, height: 2.15, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#DCD4C8",
+    wallFinish: "muted_sand",
+    floorMaterial: "smoked_walnut",
+    floorColorTint: "#7A5F49",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F3F1EC",
+    showCeiling: true
+  },
+  lighting: { preset: "morning_daylight", brightness: 1.1, exposure: 1.07, warmth: 0.45 },
+  items: makeItems(officeDims, [
+    { assetId: "asset_rug", x: 0, z: 0, scale: 0.86, variantId: "stone_border" },
+    { assetId: "asset_writing_desk", x: 0, z: -0.1, variantId: "walnut" },
+    { assetId: "asset_office_chair", x: 0, z: -0.82, rotationY: 0, variantId: "olive_wool" },
+    { assetId: "asset_bookshelf", x: -0.9, z: -1.82, variantId: "dark_walnut" },
+    { assetId: "asset_bookshelf", x: 0.9, z: -1.82, variantId: "dark_walnut" },
+    { assetId: "asset_armchair_boucle", x: -1.15, z: 1.15, rotationY: 0.7, variantId: "cognac_tone" },
+    { assetId: "asset_floor_lamp", x: -1.75, z: 1.45, variantId: "bronze_linen" },
+    { assetId: "asset_olive_tree", x: 1.7, z: 1.35, scale: 0.85, variantId: "charcoal_pot" }
+  ]),
+  updatedAt: nowIso
+};
+var studyDims = { width: 4.2, length: 3.8, height: 2.85 };
+var studyScene = {
+  id: "tpl_study_scene",
+  name: "Quiet Reading Study",
+  roomType: "study",
+  dimensions: studyDims,
+  openings: [
+    { id: "sw1", type: "window", wall: "west", offset: 0, width: 1.85, height: 1.85, sillHeight: 0.55 },
+    { id: "sd1", type: "door", wall: "east", offset: 1, width: 0.88, height: 2.1, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#C8C2B8",
+    wallFinish: "soft_greige",
+    floorMaterial: "european_oak",
+    floorColorTint: "#C2A684",
+    ceilingFinish: "warm_plaster",
+    ceilingColor: "#E4DDD2",
+    showCeiling: true
+  },
+  lighting: { preset: "evening_warm", brightness: 0.9, exposure: 1.02, warmth: 0.78 },
+  items: makeItems(studyDims, [
+    { assetId: "asset_rug", x: 0, z: 0.1, scale: 0.8, variantId: "olive_border" },
+    { assetId: "asset_writing_desk", x: 0.2, z: -1.15, scale: 0.9, variantId: "natural_oak" },
+    { assetId: "asset_office_chair", x: 0.2, z: -0.42, rotationY: Math.PI, variantId: "pewter_leather" },
+    { assetId: "asset_bookshelf", x: -1.25, z: -1.62, variantId: "pale_oak" },
+    { assetId: "asset_armchair_boucle", x: -0.85, z: 0.9, rotationY: 0.85, variantId: "cream_boucle" },
+    { assetId: "asset_side_plinth", x: 0.1, z: 1.15, scale: 0.85, variantId: "walnut" },
+    { assetId: "asset_floor_lamp", x: -1.5, z: 1.25, variantId: "black_linen" },
+    { assetId: "asset_wall_art", x: 0.85, y: 1.6, z: -1.82, scale: 0.75, variantId: "minimal_slate" }
+  ]),
+  updatedAt: nowIso
+};
+var studioDims = { width: 7.4, length: 5.8, height: 3.1 };
+var studioScene = {
+  id: "tpl_studio_scene",
+  name: "Open Studio Apartment",
+  roomType: "studio",
+  dimensions: studioDims,
+  openings: [
+    { id: "stw1", type: "window", wall: "west", offset: -0.4, width: 3.2, height: 2.35, sillHeight: 0.25 },
+    { id: "std1", type: "door", wall: "east", offset: 1.75, width: 0.96, height: 2.2, sillHeight: 0 }
+  ],
+  surfaces: {
+    wallColor: "#ECE8E0",
+    wallFinish: "limewash_ivory",
+    floorMaterial: "microcement",
+    floorColorTint: "#B2ADA4",
+    ceilingFinish: "matte_white",
+    ceilingColor: "#F3F1EC",
+    showCeiling: true
+  },
+  lighting: { preset: "morning_daylight", brightness: 1.12, exposure: 1.08, warmth: 0.48 },
+  items: makeItems(studioDims, [
+    { assetId: "asset_rug", x: -1.3, z: -0.5, scale: 0.9, variantId: "oatmeal_weave" },
+    { assetId: "asset_sofa_3", x: -1.3, z: -1.5, variantId: "ivory_linen" },
+    { assetId: "asset_coffee_travertine", x: -1.3, z: -0.35, scale: 0.88, variantId: "honed_travertine" },
+    { assetId: "asset_bed_platform", x: 2.15, z: -1.45, scale: 0.88, variantId: "oat_walnut" },
+    { assetId: "asset_kitchen_island", x: 1.65, z: 1.6, scale: 0.82, variantId: "limestone_bronze" },
+    { assetId: "asset_dining_table", x: -1.55, z: 1.65, scale: 0.72, variantId: "natural_oak" },
+    { assetId: "asset_dining_chair", x: -1.55, z: 0.95, rotationY: 0, variantId: "stone_boucle" },
+    { assetId: "asset_dining_chair", x: -1.55, z: 2.3, rotationY: Math.PI, variantId: "stone_boucle" },
+    { assetId: "asset_wardrobe", x: 3.1, z: 0.45, rotationY: -Math.PI / 2, scale: 0.85, variantId: "walnut_flute" },
+    { assetId: "asset_olive_tree", x: -3.05, z: -2.15, variantId: "limestone_pot" },
+    { assetId: "asset_floor_lamp", x: -2.9, z: -0.3, variantId: "bronze_linen" },
+    { assetId: "asset_wall_art", x: -1.3, y: 1.65, z: -2.82, variantId: "earth_oak" }
+  ]),
+  updatedAt: nowIso
+};
+var twoStoreyGroundDims = { width: 7, length: 6, height: 3 };
+var twoStoreyFirstDims = { width: 7, length: 6, height: 2.9 };
+var twoStoreyGroundOpenings = [
+  { id: "tsg_w1", type: "window", wall: "west", offset: 0.25, width: 3, height: 2.25, sillHeight: 0.3 },
+  { id: "tsg_d1", type: "door", wall: "east", offset: 2, width: 0.96, height: 2.2, sillHeight: 0 }
+];
+var twoStoreyGroundSurfaces = {
+  wallColor: "#DDD5C7",
+  wallFinish: "warm_stone",
+  accentWallColor: "#CFC4B2",
+  accentWallSide: "north",
+  floorMaterial: "european_oak",
+  floorColorTint: "#B69773",
+  ceilingFinish: "matte_white",
+  ceilingColor: "#F0ECE4",
+  showCeiling: true
+};
+var twoStoreyGroundItems = makeItems(twoStoreyGroundDims, [
+  { id: "tsg_rug", assetId: "asset_rug", x: -1.45, z: 0.45, scale: 1.05, variantId: "stone_border" },
+  { id: "tsg_sofa", assetId: "asset_sofa_l", x: -1.55, z: -0.75, rotationY: 0, variantId: "linen_sand" },
+  { id: "tsg_coffee", assetId: "asset_coffee_travertine", x: -1.25, z: 0.65, rotationY: 0, variantId: "honed_travertine" },
+  { id: "tsg_chair", assetId: "asset_armchair_boucle", x: -0.35, z: 1.55, rotationY: -Math.PI * 0.72, variantId: "olive_linen" },
+  { id: "tsg_side", assetId: "asset_side_plinth", x: -3.02, z: -1, variantId: "walnut" },
+  { id: "tsg_tlamp", assetId: "asset_table_lamp", x: -3.02, y: 0.54, z: -1, variantId: "raw_clay" },
+  { id: "tsg_shelf", assetId: "asset_bookshelf", x: -2.25, z: -2.68, rotationY: 0, scale: 0.9, variantId: "dark_walnut" },
+  { id: "tsg_flamp", assetId: "asset_floor_lamp", x: -0.42, z: -2.35, rotationY: -0.6, variantId: "bronze_linen" },
+  { id: "tsg_pendant", assetId: "asset_pendant", x: -1.25, z: 0.65, variantId: "alabaster_bronze" },
+  { id: "tsg_plant", assetId: "asset_olive_tree", x: -2.85, z: 2.15, variantId: "limestone_pot" },
+  { id: "tsg_art", assetId: "asset_wall_art", x: -1.4, y: 1.68, z: -2.92, scale: 1.15, variantId: "earth_oak" }
+]);
+var twoStoreyFirstOpenings = [
+  { id: "tsf_w1", type: "window", wall: "west", offset: 0.65, width: 2.6, height: 2.1, sillHeight: 0.35 },
+  { id: "tsf_d1", type: "door", wall: "east", offset: 2, width: 0.92, height: 2.15, sillHeight: 0 }
+];
+var twoStoreyFirstSurfaces = {
+  wallColor: "#E3DCD0",
+  wallFinish: "warm_stone",
+  floorMaterial: "herringbone_oak",
+  floorColorTint: "#BE9F78",
+  ceilingFinish: "matte_white",
+  ceilingColor: "#F3F1EC",
+  showCeiling: true
+};
+var twoStoreyFirstItems = makeItems(twoStoreyFirstDims, [
+  { id: "tsf_rug", assetId: "asset_rug", x: -1.55, z: 0.65, scale: 0.95, variantId: "stone_border" },
+  { id: "tsf_bed", assetId: "asset_bed_platform", x: -2.18, z: 0.72, rotationY: Math.PI / 2, variantId: "ivory_oak" },
+  { id: "tsf_ns1", assetId: "asset_side_plinth", x: -2.92, z: -0.68, variantId: "travertine" },
+  { id: "tsf_ns2", assetId: "asset_side_plinth", x: -2.92, z: 2.12, variantId: "travertine" },
+  { id: "tsf_wardrobe", assetId: "asset_wardrobe", x: 1.78, z: 2.55, rotationY: Math.PI, variantId: "linen_lacquer" },
+  { id: "tsf_chair", assetId: "asset_armchair_boucle", x: 1.72, z: 1.25, rotationY: -Math.PI * 0.75, variantId: "olive_linen" },
+  { id: "tsf_plant", assetId: "asset_olive_tree", x: -2.85, z: -2.25, scale: 0.85, variantId: "limestone_pot" },
+  { id: "tsf_pendant", assetId: "asset_pendant", x: -1.5, z: 0.72, variantId: "alabaster_bronze" },
+  { id: "tsf_art", assetId: "asset_wall_art", x: -1.45, y: 1.65, z: -2.92, variantId: "earth_oak" }
+]);
+var twoStoreyGroundFloor = {
+  id: "floor_ground",
+  name: "Ground Floor",
+  levelIndex: 0,
+  dimensions: twoStoreyGroundDims,
+  floorToFloorHeight: Number((twoStoreyGroundDims.height + DEFAULT_SLAB_THICKNESS).toFixed(2)),
+  openings: twoStoreyGroundOpenings,
+  surfaces: twoStoreyGroundSurfaces,
+  items: twoStoreyGroundItems,
+  visible: true,
+  sharedWalls: true
+};
+var twoStoreyFirstFloor = {
+  id: "floor_first",
+  name: "First Floor",
+  levelIndex: 1,
+  dimensions: twoStoreyFirstDims,
+  floorToFloorHeight: Number((twoStoreyFirstDims.height + DEFAULT_SLAB_THICKNESS).toFixed(2)),
+  openings: twoStoreyFirstOpenings,
+  surfaces: twoStoreyFirstSurfaces,
+  items: twoStoreyFirstItems,
+  visible: true,
+  sharedWalls: true
+};
+var oakPreset = STAIRCASE_MATERIAL_PRESETS.oak;
+var twoStoreyStair = {
+  id: "stair_demo_l",
+  name: "Ground Floor \u2192 First Floor",
+  type: "l_shaped",
+  fromFloorId: "floor_ground",
+  toFloorId: "floor_first",
+  totalHeight: Number((twoStoreyGroundDims.height + DEFAULT_SLAB_THICKNESS).toFixed(2)),
+  stepCount: 18,
+  stepDepth: 0.25,
+  width: 0.96,
+  landingLength: 0.96,
+  material: "oak",
+  color: oakPreset.color,
+  accentColor: oakPreset.accentColor,
+  railingStyle: "glass",
+  // Anchored flush in the North-East corner with Flight 1 along East wall & Flight 2 along North wall
+  position: { x: 1.76, z: -1.26 },
+  rotationY: Math.PI,
+  direction: "clockwise"
+};
+var twoStoreyScene = {
+  id: "tpl_two_storey_residence",
+  name: "Two-Storey Architectural Residence",
+  roomType: "living",
+  dimensions: twoStoreyGroundDims,
+  openings: twoStoreyGroundOpenings,
+  surfaces: twoStoreyGroundSurfaces,
+  lighting: {
+    preset: "golden_hour",
+    brightness: 1,
+    exposure: 0.96,
+    warmth: 0.62
+  },
+  items: twoStoreyGroundItems,
+  floors: [twoStoreyGroundFloor, twoStoreyFirstFloor],
+  activeFloorId: "floor_ground",
+  slabThickness: DEFAULT_SLAB_THICKNESS,
+  staircases: [twoStoreyStair],
+  updatedAt: nowIso
+};
+var ROOM_TEMPLATES = [
+  {
+    id: "two_storey_residence",
+    name: "Two-Storey Residence",
+    roomType: "living",
+    subtitle: "Living room & upstairs bedroom linked by a corner L-shaped oak stair",
+    areaSqm: Number((twoStoreyGroundDims.width * twoStoreyGroundDims.length * 2).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/showcase_evening_penthouse_1798447467546.jpg",
+    scene: twoStoreyScene
+  },
+  {
+    id: "living",
+    name: "Living Room",
+    roomType: "living",
+    subtitle: "Sunlit limewash lounge with modular sofa & travertine table",
+    areaSqm: Number((livingDims.width * livingDims.length).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/hero_living_room_1798446097701.jpg",
+    scene: livingScene
+  },
+  {
+    id: "bedroom",
+    name: "Bedroom",
+    roomType: "bedroom",
+    subtitle: "Calm primary suite with oak platform bed & fluted wardrobe",
+    areaSqm: Number((bedroomDims.width * bedroomDims.length).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/template_bedroom_1798446096102.jpg",
+    scene: bedroomScene
+  },
+  {
+    id: "kitchen",
+    name: "Kitchen",
+    roomType: "kitchen",
+    subtitle: "Honed limestone island paired with fluted walnut joinery",
+    areaSqm: Number((kitchenDims.width * kitchenDims.length).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/template_kitchen_1798446096081.jpg",
+    scene: kitchenScene
+  },
+  {
+    id: "dining",
+    name: "Dining Room",
+    roomType: "dining",
+    subtitle: "Sculptural smoked-oak table for six beneath alabaster light",
+    areaSqm: Number((diningDims.width * diningDims.length).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/template_dining_1798446097894.jpg",
+    scene: diningScene
+  },
+  {
+    id: "office",
+    name: "Home Office",
+    roomType: "office",
+    subtitle: "Quiet walnut writing desk framed by built-in archival shelving",
+    areaSqm: Number((officeDims.width * officeDims.length).toFixed(1)),
+    thumbnailUrl: "/src/assets/images/template_office_1798446097711.jpg",
+    scene: officeScene
+  },
+  {
+    id: "bathroom",
+    name: "Bathroom",
+    roomType: "bathroom",
+    subtitle: "Spa sanctuary with soaking tub, vessel vanity & terrazzo",
+    areaSqm: Number((bathroomDims.width * bathroomDims.length).toFixed(1)),
+    scene: bathroomScene
+  },
+  {
+    id: "study",
+    name: "Study Room",
+    roomType: "study",
+    subtitle: "Intimate reading retreat in soft greige & natural oak",
+    areaSqm: Number((studyDims.width * studyDims.length).toFixed(1)),
+    scene: studyScene
+  },
+  {
+    id: "studio",
+    name: "Studio Apartment",
+    roomType: "studio",
+    subtitle: "Open-plan living, sleeping & kitchen microcement loft",
+    areaSqm: Number((studioDims.width * studioDims.length).toFixed(1)),
+    scene: studioScene
+  }
+];
+
+// server/mcp.ts
+var MCP_PROTOCOL_VERSION = "2025-03-26";
+var MCP_SERVER_INFO = {
+  name: "gruhabuddy-studio-mcp",
+  version: "1.0.0",
+  description: "GruhaBuddy Interior Design Studio Model Context Protocol server exposing catalog search, materials, room templates, budget estimation, navigation guidance, and active room context."
+};
+var ALLOWED_NAV_SECTIONS = [
+  "landing",
+  "dashboard",
+  "studio",
+  "photo",
+  "moodboard",
+  "templates",
+  "library",
+  "projects",
+  "plan",
+  "scan",
+  "profile",
+  "preferences",
+  "login",
+  "register",
+  "admin"
+];
+var SECTION_DESCRIPTIONS = {
+  landing: { label: "Home", summary: "Interactive 3D residence showcase and studio overview." },
+  dashboard: { label: "Workspace", summary: "Launch templates, saved projects, and room creation tools." },
+  studio: { label: "3D Studio", summary: "Full interactive 3D interior editor with furniture, materials, lighting, and AI redesign." },
+  photo: { label: "Photo to 3D", summary: "Upload room photographs to analyze layout and reconstruct an editable 3D room." },
+  moodboard: { label: "Moodboard", summary: "Generate coordinated material, color, and furniture moodboards with Gemini." },
+  templates: { label: "Templates", summary: "Browse pre-built rooms including living, bedroom, kitchen, dining, office, bathroom, and two-storey residence." },
+  library: { label: "Asset Library", summary: "Search furniture, lighting, plants, decor, doors, windows, flooring, and wall finishes." },
+  projects: { label: "Projects", summary: "Manage saved design projects, duplicates, revisions, and JSON exports." },
+  plan: { label: "Plot Planner", summary: "Sketch plot layouts and convert planned rooms directly into 3D living spaces." },
+  scan: { label: "Scan Room", summary: "Enter real room measurements to generate a dimension-accurate editable 3D space." },
+  profile: { label: "My Account & Requests", summary: "Manage your profile, email verification, and private interior design requests.", requiresAuth: true },
+  preferences: { label: "Preferences", summary: "Toggle dark/light theme, units (metric/imperial), grid snapping, and backups." },
+  login: { label: "Sign In", summary: "Sign in with Email/Password or Google Sign-In." },
+  register: { label: "Create Account", summary: "Register a free customer account with email verification." },
+  admin: { label: "Admin Console", summary: "Protected studio administration console for customers, requests, projects, and audit logs.", requiresAdmin: true }
+};
+var MCP_TOOLS = [
+  {
+    name: "search_catalog",
+    description: "Search GruhaBuddy furniture, lighting, decor, appliances, flooring, wall finishes, and material samples by keyword, category, or max price in USD.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description: 'Keyword to match against item name, tags, description, or material (e.g., "walnut", "sofa", "travertine", "lamp").'
+        },
+        category: {
+          type: "string",
+          description: "Optional category filter: sofas, chairs, tables, beds, wardrobes, cabinets, appliances, lighting, decor, openings, flooring, walls."
+        },
+        maxPriceUsd: {
+          type: "number",
+          description: "Optional maximum price in USD."
+        },
+        limit: {
+          type: "number",
+          description: "Maximum results to return (1 to 15, default 8)."
+        }
+      }
+    }
+  },
+  {
+    name: "list_materials_and_lighting",
+    description: "List GruhaBuddy flooring materials, limewash wall finishes, ceiling finishes, and lighting presets with swatch hex codes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: {
+          type: "string",
+          enum: ["all", "floors", "walls", "ceilings", "lighting"],
+          description: "Subset of finish/lighting options to return."
+        }
+      }
+    }
+  },
+  {
+    name: "list_room_templates",
+    description: "List pre-built GruhaBuddy 3D room templates with room type, dimensions, area in square meters, and furniture count.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        roomType: {
+          type: "string",
+          description: "Optional filter (living, bedroom, kitchen, dining, bathroom, office, study, studio)."
+        }
+      }
+    }
+  },
+  {
+    name: "estimate_room_budget",
+    description: "Calculate an itemized USD budget estimate from GruhaBuddy catalog asset IDs and quantities, with optional 15% installation & styling allowance.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          description: "List of catalog asset IDs and quantities.",
+          items: {
+            type: "object",
+            properties: {
+              assetId: { type: "string", description: "Exact GruhaBuddy asset ID (e.g., asset_sofa_l)." },
+              quantity: { type: "number", description: "Item count (1 to 50)." }
+            },
+            required: ["assetId"]
+          }
+        },
+        includeInstallation: {
+          type: "boolean",
+          description: "If true, adds a 15% delivery, installation, and styling contingency."
+        }
+      },
+      required: ["items"]
+    }
+  },
+  {
+    name: "get_current_room_summary",
+    description: "Inspect the user\u2019s currently active 3D room context and active section inside GruhaBuddy.",
+    inputSchema: {
+      type: "object",
+      properties: {}
+    }
+  },
+  {
+    name: "get_studio_navigation_guide",
+    description: "Get a concise guide to GruhaBuddy pages, features, authentication workflow, and role permissions (CUSTOMER vs ADMIN).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        topic: {
+          type: "string",
+          enum: ["all", "design_tools", "auth_rbac", "design_requests"],
+          description: "Optional topic focus."
+        }
+      }
+    }
+  },
+  {
+    name: "navigate_to_section",
+    description: "Suggest a one-click navigation action inside GruhaBuddy so the user can jump straight to a tool or page.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        section: {
+          type: "string",
+          enum: [...ALLOWED_NAV_SECTIONS],
+          description: "Target GruhaBuddy section ID."
+        },
+        label: {
+          type: "string",
+          description: "Optional short button label (max 40 chars)."
+        }
+      },
+      required: ["section"]
+    }
+  },
+  {
+    name: "auth_session_info",
+    description: "Return the caller\u2019s own verified authentication status and role if a Firebase ID token was supplied. Never exposes other users\u2019 records.",
+    inputSchema: {
+      type: "object",
+      properties: {}
+    }
+  }
+];
+var MCP_RESOURCES = [
+  {
+    uri: "gruhabuddy://catalog",
+    name: "GruhaBuddy Asset Catalog",
+    description: "Complete list of 3D furniture, lighting, decor, appliances, and material samples.",
+    mimeType: "application/json"
+  },
+  {
+    uri: "gruhabuddy://materials",
+    name: "Materials & Finishes Palette",
+    description: "Flooring materials, wall limewash palette, and ceiling finishes.",
+    mimeType: "application/json"
+  },
+  {
+    uri: "gruhabuddy://templates",
+    name: "Room Templates",
+    description: "Architectural 3D starter room templates and metadata.",
+    mimeType: "application/json"
+  },
+  {
+    uri: "gruhabuddy://lighting",
+    name: "Lighting Presets",
+    description: "Sun angles, warmth, exposure, and fixture intensity presets.",
+    mimeType: "application/json"
+  },
+  {
+    uri: "gruhabuddy://help",
+    name: "Studio Guide & RBAC Overview",
+    description: "Navigation map, customer design requests workflow, and role permissions.",
+    mimeType: "application/json"
+  }
+];
+var MCP_PROMPTS = [
+  {
+    name: "design_room_brief",
+    description: "Draft a structured interior design request ready to submit from My Profile.",
+    arguments: [
+      { name: "roomType", description: "Room type (e.g., living, bedroom, kitchen)", required: true },
+      { name: "style", description: "Preferred style (e.g., Japandi, Modern Luxury)", required: true },
+      { name: "budgetUsd", description: "Target budget in USD", required: false }
+    ]
+  },
+  {
+    name: "material_pairing",
+    description: "Recommend a coordinated floor, wall, ceiling, and lighting pairing from GruhaBuddy.",
+    arguments: [
+      { name: "mood", description: "Desired mood (e.g., warm serene, moody gallery, bright coastal)", required: true }
+    ]
+  },
+  {
+    name: "budget_estimator",
+    description: "Create a furnished room shopping list and calculate a GruhaBuddy USD estimate.",
+    arguments: [
+      { name: "roomType", description: "Target room type", required: true },
+      { name: "budgetUsd", description: "Maximum budget in USD", required: true }
+    ]
+  }
+];
+function asObject(val) {
+  return val && typeof val === "object" && !Array.isArray(val) ? val : {};
+}
+function clampString(val, maxLen) {
+  return typeof val === "string" ? val.trim().slice(0, maxLen) : "";
+}
+function wrapSuccess(structured, summary, suggestedAction) {
+  return {
+    content: [{ type: "text", text: JSON.stringify(structured, null, 2) }],
+    structuredContent: structured,
+    summary,
+    ...suggestedAction ? { suggestedAction } : {}
+  };
+}
+function wrapError(message) {
+  return {
+    content: [{ type: "text", text: JSON.stringify({ error: message }) }],
+    isError: true,
+    summary: message
+  };
+}
+function executeMcpTool(name, rawArgs, ctx = {}) {
+  const args = asObject(rawArgs);
+  switch (name) {
+    case "search_catalog": {
+      const q = clampString(args.query, 80).toLowerCase();
+      const category = clampString(args.category, 40).toLowerCase();
+      const maxPrice = typeof args.maxPriceUsd === "number" && Number.isFinite(args.maxPriceUsd) && args.maxPriceUsd >= 0 ? args.maxPriceUsd : void 0;
+      const rawLimit = typeof args.limit === "number" && Number.isFinite(args.limit) ? Math.round(args.limit) : 8;
+      const maxItems = Math.max(1, Math.min(15, rawLimit));
+      const matches = ASSET_CATALOG.filter((item) => {
+        if (category && item.category.toLowerCase() !== category) return false;
+        if (maxPrice !== void 0 && item.priceUsd > maxPrice) return false;
+        if (!q) return true;
+        const haystack = [
+          item.id,
+          item.name,
+          item.category,
+          item.description,
+          ...item.tags,
+          ...item.libraryGroups ?? [],
+          ...item.variants.map((v) => v.label)
+        ].join(" ").toLowerCase();
+        return q.split(/\s+/).every((tok) => haystack.includes(tok));
+      }).slice(0, maxItems);
+      const items = matches.map((m) => ({
+        id: m.id,
+        name: m.name,
+        category: m.category,
+        priceUsd: m.priceUsd,
+        dimensionsM: m.dimensions,
+        description: m.description,
+        variants: m.variants.map((v) => ({ id: v.id, label: v.label, color: v.color })),
+        placeableIn3D: Boolean(m.modelId)
+      }));
+      return wrapSuccess(
+        { count: items.length, totalCatalogSize: ASSET_CATALOG.length, items },
+        `Found ${items.length} catalog item${items.length === 1 ? "" : "s"}${q ? ` for "${q}"` : ""}.`
+      );
+    }
+    case "list_materials_and_lighting": {
+      const kind = clampString(args.kind, 20) || "all";
+      const result = {};
+      if (kind === "all" || kind === "floors") result.floors = FLOOR_MATERIALS;
+      if (kind === "all" || kind === "walls") result.walls = WALL_PALETTE;
+      if (kind === "all" || kind === "ceilings") result.ceilings = CEILING_FINISHES;
+      if (kind === "all" || kind === "lighting") {
+        result.lightingPresets = LIGHTING_PRESETS.map((l) => ({
+          id: l.id,
+          name: l.name,
+          description: l.description,
+          warmth: l.warmth,
+          brightness: l.brightness,
+          artificialColorTemp: l.artificialColorTemp
+        }));
+      }
+      return wrapSuccess(result, `Loaded ${kind} finishes & lighting options.`);
+    }
+    case "list_room_templates": {
+      const rt = clampString(args.roomType, 30).toLowerCase();
+      const templates = ROOM_TEMPLATES.filter((t) => !rt || t.roomType.toLowerCase() === rt).map((t) => ({
+        id: t.id,
+        name: t.name,
+        roomType: t.roomType,
+        subtitle: t.subtitle,
+        areaSqm: t.areaSqm,
+        dimensionsM: t.scene.dimensions,
+        floorMaterial: t.scene.surfaces.floorMaterial,
+        wallFinish: t.scene.surfaces.wallFinish,
+        lightingPreset: t.scene.lighting.preset,
+        itemCount: t.scene.items.length,
+        estimatedTotalUsd: t.scene.items.reduce((sum, it) => sum + (it.customPriceUsd ?? it.priceUsd), 0)
+      }));
+      return wrapSuccess(
+        { count: templates.length, templates },
+        `Listed ${templates.length} room template${templates.length === 1 ? "" : "s"}.`
+      );
+    }
+    case "estimate_room_budget": {
+      const rawItems = Array.isArray(args.items) ? args.items.slice(0, 30) : [];
+      if (rawItems.length === 0) {
+        return wrapError("Provide at least one item ({ assetId, quantity }) to estimate budget.");
+      }
+      const lineItems = [];
+      const missingIds = [];
+      let subtotalUsd = 0;
+      for (const entry of rawItems) {
+        const obj = asObject(entry);
+        const assetId = clampString(obj.assetId, 80);
+        const quantity = Math.max(1, Math.min(50, Math.round(Number(obj.quantity) || 1)));
+        const asset = getAssetById(assetId);
+        if (!asset) {
+          if (assetId) missingIds.push(assetId);
+          continue;
+        }
+        const lineTotalUsd = asset.priceUsd * quantity;
+        subtotalUsd += lineTotalUsd;
+        lineItems.push({
+          assetId: asset.id,
+          name: asset.name,
+          unitPriceUsd: asset.priceUsd,
+          quantity,
+          lineTotalUsd
+        });
+      }
+      const includeInstallation = Boolean(args.includeInstallation);
+      const installationUsd = includeInstallation ? Math.round(subtotalUsd * 0.15) : 0;
+      const totalUsd = subtotalUsd + installationUsd;
+      return wrapSuccess(
+        {
+          lineItems,
+          missingIds,
+          subtotalUsd,
+          includeInstallation,
+          installationUsd,
+          totalUsd,
+          currency: "USD"
+        },
+        `Estimated total: $${totalUsd.toLocaleString()} across ${lineItems.length} item${lineItems.length === 1 ? "" : "s"}.`
+      );
+    }
+    case "get_current_room_summary": {
+      if (!ctx.activeRoomSummary) {
+        return wrapSuccess(
+          {
+            currentSection: ctx.currentSection ?? "landing",
+            activeRoom: null,
+            note: "No room details were supplied from the browser. Open a room in Studio to inspect its dimensions and items."
+          },
+          `Viewing ${ctx.currentSection ?? "landing"} page.`
+        );
+      }
+      return wrapSuccess(
+        {
+          currentSection: ctx.currentSection ?? "studio",
+          activeRoom: ctx.activeRoomSummary
+        },
+        `Inspected "${ctx.activeRoomSummary.name ?? "Active Room"}" (${ctx.activeRoomSummary.itemCount ?? 0} items).`
+      );
+    }
+    case "get_studio_navigation_guide": {
+      const topic = clampString(args.topic, 30) || "all";
+      const payload = { topic };
+      if (topic === "all" || topic === "design_tools") {
+        payload.sections = SECTION_DESCRIPTIONS;
+      }
+      if (topic === "all" || topic === "auth_rbac") {
+        payload.roles = {
+          CUSTOMER: "Can register, verify email, edit own profile, manage own design requests, and sync own 3D projects.",
+          ADMIN: "Verified via server ADMIN_EMAILS or Firebase Auth custom claim. Accesses #/admin to manage customers, design requests, projects, and immutable activity logs."
+        };
+      }
+      if (topic === "all" || topic === "design_requests") {
+        payload.designRequestWorkflow = [
+          "Sign in or register as a CUSTOMER at #/register.",
+          "Verify your email address using the link sent to your inbox.",
+          'Open My Account & Requests (#/profile) and click "New Request".',
+          "Track studio status updates (pending \u2192 in_review \u2192 approved \u2192 in_progress \u2192 completed) and admin notes."
+        ];
+      }
+      return wrapSuccess(payload, `Retrieved GruhaBuddy guide (${topic}).`);
+    }
+    case "navigate_to_section": {
+      const sectionRaw = clampString(args.section, 32);
+      if (!ALLOWED_NAV_SECTIONS.includes(sectionRaw)) {
+        return wrapError(`Unknown section "${sectionRaw}". Allowed: ${ALLOWED_NAV_SECTIONS.join(", ")}.`);
+      }
+      if (sectionRaw === "admin" && !ctx.authUser?.isAdmin) {
+        return wrapError("Admin Console (#/admin) is restricted to verified administrators.");
+      }
+      const info = SECTION_DESCRIPTIONS[sectionRaw];
+      const customLabel = clampString(args.label, 40) || `Open ${info.label}`;
+      return wrapSuccess(
+        { section: sectionRaw, label: customLabel, summary: info.summary },
+        `Ready to open ${info.label}.`,
+        { label: customLabel, section: sectionRaw }
+      );
+    }
+    case "auth_session_info": {
+      if (!ctx.authUser) {
+        return wrapSuccess(
+          { authenticated: false, role: "VISITOR" },
+          "Caller is browsing as an unauthenticated visitor."
+        );
+      }
+      return wrapSuccess(
+        {
+          authenticated: true,
+          uid: ctx.authUser.uid,
+          email: ctx.authUser.email,
+          emailVerified: ctx.authUser.emailVerified,
+          role: ctx.authUser.role,
+          authSource: ctx.authUser.authSource
+        },
+        `Signed in as ${ctx.authUser.role}.`
+      );
+    }
+    default:
+      return wrapError(`Unknown MCP tool: "${name}".`);
+  }
+}
+function readMcpResource(uri) {
+  switch (uri) {
+    case "gruhabuddy://catalog":
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(
+              ASSET_CATALOG.map((a) => ({
+                id: a.id,
+                name: a.name,
+                category: a.category,
+                priceUsd: a.priceUsd,
+                dimensions: a.dimensions,
+                tags: a.tags
+              })),
+              null,
+              2
+            )
+          }
+        ]
+      };
+    case "gruhabuddy://materials":
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify({ floors: FLOOR_MATERIALS, walls: WALL_PALETTE, ceilings: CEILING_FINISHES }, null, 2)
+          }
+        ]
+      };
+    case "gruhabuddy://templates":
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(
+              ROOM_TEMPLATES.map((t) => ({
+                id: t.id,
+                name: t.name,
+                roomType: t.roomType,
+                areaSqm: t.areaSqm,
+                subtitle: t.subtitle,
+                itemCount: t.scene.items.length
+              })),
+              null,
+              2
+            )
+          }
+        ]
+      };
+    case "gruhabuddy://lighting":
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(LIGHTING_PRESETS, null, 2)
+          }
+        ]
+      };
+    case "gruhabuddy://help":
+      return {
+        contents: [
+          {
+            uri,
+            mimeType: "application/json",
+            text: JSON.stringify(SECTION_DESCRIPTIONS, null, 2)
+          }
+        ]
+      };
+    default:
+      return null;
+  }
+}
+function getMcpPromptMessages(name, rawArgs) {
+  const args = asObject(rawArgs);
+  switch (name) {
+    case "design_room_brief": {
+      const roomType = clampString(args.roomType, 40) || "living room";
+      const style = clampString(args.style, 60) || "Modern Luxury";
+      const budget = clampString(args.budgetUsd, 20) || "18000";
+      return {
+        description: "Draft a structured customer design request brief.",
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Help me draft a GruhaBuddy design request for a ${roomType} in the ${style} style with a target budget of $${budget}. Recommend matching catalog items and materials.`
+            }
+          }
+        ]
+      };
+    }
+    case "material_pairing": {
+      const mood = clampString(args.mood, 80) || "warm architectural calm";
+      return {
+        description: "Recommend a cohesive floor, wall, ceiling, and lighting combination.",
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Use list_materials_and_lighting to recommend a coordinated floor, wall, ceiling, and lighting preset pairing for a "${mood}" atmosphere.`
+            }
+          }
+        ]
+      };
+    }
+    case "budget_estimator": {
+      const roomType = clampString(args.roomType, 40) || "living";
+      const budget = clampString(args.budgetUsd, 20) || "15000";
+      return {
+        description: "Assemble a room furnishing list and compute budget.",
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Search the GruhaBuddy catalog for a ${roomType}, select a balanced set of items under $${budget}, and run estimate_room_budget including installation.`
+            }
+          }
+        ]
+      };
+    }
+    default:
+      return null;
+  }
+}
+function toGeminiFunctionTools() {
+  return MCP_TOOLS.map((tool) => ({
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema
+  }));
+}
+function getMcpManifest() {
+  return {
+    protocolVersion: MCP_PROTOCOL_VERSION,
+    serverInfo: MCP_SERVER_INFO,
+    capabilities: {
+      tools: { listChanged: false },
+      resources: { listChanged: false },
+      prompts: { listChanged: false }
+    },
+    endpoint: "/api/mcp",
+    transport: "streamable-http-jsonrpc",
+    toolCount: MCP_TOOLS.length,
+    resourceCount: MCP_RESOURCES.length,
+    promptCount: MCP_PROMPTS.length,
+    tools: MCP_TOOLS,
+    resources: MCP_RESOURCES,
+    prompts: MCP_PROMPTS
+  };
+}
+function handleMcpJsonRpc(body, ctx = {}) {
+  const req = asObject(body);
+  const hasId = req.id !== void 0 && req.id !== null;
+  const id = hasId ? req.id : null;
+  if (req.jsonrpc !== "2.0" || typeof req.method !== "string" || !req.method.trim()) {
+    return {
+      status: 400,
+      response: {
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32600, message: "Invalid JSON-RPC 2.0 request." }
+      }
+    };
+  }
+  const params = asObject(req.params);
+  switch (req.method) {
+    case "initialize":
+      return {
+        status: 200,
+        response: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            protocolVersion: MCP_PROTOCOL_VERSION,
+            capabilities: {
+              tools: { listChanged: false },
+              resources: { listChanged: false },
+              prompts: { listChanged: false }
+            },
+            serverInfo: MCP_SERVER_INFO
+          }
+        }
+      };
+    case "notifications/initialized":
+      return { status: 202, response: null };
+    case "ping":
+      return { status: 200, response: { jsonrpc: "2.0", id, result: {} } };
+    case "tools/list":
+      return {
+        status: 200,
+        response: { jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } }
+      };
+    case "tools/call": {
+      const toolName = clampString(params.name, 80);
+      if (!toolName) {
+        return {
+          status: 400,
+          response: {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: 'Missing required parameter "name" for tools/call.' }
+          }
+        };
+      }
+      const toolResult = executeMcpTool(toolName, params.arguments, ctx);
+      return {
+        status: 200,
+        response: {
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: toolResult.content,
+            ...toolResult.structuredContent ? { structuredContent: toolResult.structuredContent } : {},
+            ...toolResult.isError ? { isError: true } : {}
+          }
+        }
+      };
+    }
+    case "resources/list":
+      return {
+        status: 200,
+        response: { jsonrpc: "2.0", id, result: { resources: MCP_RESOURCES } }
+      };
+    case "resources/read": {
+      const uri = clampString(params.uri, 200);
+      const resource = readMcpResource(uri);
+      if (!resource) {
+        return {
+          status: 200,
+          response: {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32002, message: `Resource not found: ${uri}` }
+          }
+        };
+      }
+      return { status: 200, response: { jsonrpc: "2.0", id, result: resource } };
+    }
+    case "prompts/list":
+      return {
+        status: 200,
+        response: { jsonrpc: "2.0", id, result: { prompts: MCP_PROMPTS } }
+      };
+    case "prompts/get": {
+      const promptName = clampString(params.name, 80);
+      const prompt = getMcpPromptMessages(promptName, params.arguments);
+      if (!prompt) {
+        return {
+          status: 200,
+          response: {
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: `Prompt not found: ${promptName}` }
+          }
+        };
+      }
+      return { status: 200, response: { jsonrpc: "2.0", id, result: prompt } };
+    }
+    default:
+      return {
+        status: 200,
+        response: {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32601, message: `Method not found: ${req.method}` }
+        }
+      };
+  }
+}
+
 // server/photoJobs.ts
 import { createHash as createHash2, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 
@@ -4220,6 +5453,161 @@ Keep descriptions crisp, warm, and practical. Respect the user's style, preferre
       server: getFirebaseServerSummary(),
       verifiedAt: (/* @__PURE__ */ new Date()).toISOString()
     });
+  });
+  const mcpRateLimit = createRateLimiter({ windowMs: 6e4, maxRequests: 90, label: "MCP" });
+  async function resolveOptionalAuthUser(req) {
+    try {
+      return await verifyFirebaseBearerToken(req);
+    } catch {
+      return null;
+    }
+  }
+  function sanitizeActiveRoomSummary(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const obj = raw;
+    const num = (v) => typeof v === "number" && Number.isFinite(v) ? Number(v.toFixed(2)) : void 0;
+    const str = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : void 0;
+    return {
+      name: str(obj.name, 80),
+      roomType: str(obj.roomType, 32),
+      width: num(obj.width),
+      length: num(obj.length),
+      height: num(obj.height),
+      itemCount: typeof obj.itemCount === "number" && Number.isFinite(obj.itemCount) ? Math.max(0, Math.round(obj.itemCount)) : void 0,
+      floorMaterial: str(obj.floorMaterial, 40),
+      wallFinish: str(obj.wallFinish, 40),
+      lightingPreset: str(obj.lightingPreset, 40),
+      estimatedTotalUsd: num(obj.estimatedTotalUsd)
+    };
+  }
+  app.get("/api/mcp", mcpRateLimit, (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json(getMcpManifest());
+  });
+  app.post("/api/mcp", mcpRateLimit, async (req, res) => {
+    const authUser = await resolveOptionalAuthUser(req);
+    const { status, response } = handleMcpJsonRpc(req.body, { authUser });
+    if (response === null) {
+      res.status(status).end();
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.status(status).json(response);
+  });
+  const CHAT_SYSTEM_INSTRUCTION = `You are the GruhaBuddy Studio Concierge \u2014 a warm, concise, knowledgeable interior design assistant built directly into GRUHABUDDY.
+You are connected to the GruhaBuddy Model Context Protocol (MCP) toolset. Use MCP tools whenever a question asks about catalog furniture, pricing, materials, wall colors, lighting presets, room templates, budget estimates, the user's current active room, studio pages, or account/RBAC help.
+Guidelines:
+- Keep answers crisp, helpful, and easy to scan (short paragraphs or compact bullets).
+- When citing furniture or material prices, use exact USD figures returned by MCP tools.
+- When helpful, call navigate_to_section so the user gets a one-click button to jump right into that page (never suggest admin unless the caller is verified ADMIN).
+- Never invent catalog items, private user records, or API keys.
+- If a user wants to edit the active 3D scene directly, mention they can open the 3D Studio's AI Design tab or use the navigation button you provide.`;
+  app.post("/api/chat", aiRateLimit, async (req, res) => {
+    const body = req.body ?? {};
+    if (!Array.isArray(body.messages) || body.messages.length === 0) {
+      res.status(400).json({ error: "Please send at least one message." });
+      return;
+    }
+    const sanitizedMessages = body.messages.slice(-12).map((entry) => {
+      const obj = entry;
+      const role = obj?.role === "assistant" ? "assistant" : "user";
+      const text = typeof obj?.text === "string" ? obj.text.trim().slice(0, 1e3) : "";
+      return text ? { role, text } : null;
+    }).filter((m) => m !== null);
+    if (sanitizedMessages.length === 0 || sanitizedMessages[sanitizedMessages.length - 1].role !== "user") {
+      res.status(400).json({ error: "Please enter a valid message." });
+      return;
+    }
+    const ctx = getGeminiContext();
+    if (!ctx) {
+      res.status(503).json({
+        error: getMissingKeyMessage("The GruhaBuddy Studio Chatbot"),
+        code: "missing_key"
+      });
+      return;
+    }
+    const authUser = await resolveOptionalAuthUser(req);
+    const currentSection = typeof body.context?.currentSection === "string" ? body.context.currentSection.trim().slice(0, 32) : "landing";
+    const activeRoomSummary = sanitizeActiveRoomSummary(body.context?.activeRoomSummary);
+    const mcpCtx = { authUser, currentSection, activeRoomSummary };
+    const geminiTools = toGeminiFunctionTools();
+    const systemInstruction = `${CHAT_SYSTEM_INSTRUCTION}
+
+Current UI section: ${currentSection}
+Visitor auth status: ${authUser ? `${authUser.role} (verified=${authUser.emailVerified})` : "VISITOR (not signed in)"}`;
+    const initialInput = sanitizedMessages.map((m) => ({
+      type: m.role === "user" ? "user_input" : "model_output",
+      content: [{ type: "text", text: m.text }]
+    }));
+    const toolTraces = [];
+    const suggestedActions = [];
+    try {
+      let historySteps = initialInput;
+      let latestInteraction = await ctx.ai.interactions.create({
+        model: DEFAULT_GEMINI_MODEL,
+        system_instruction: systemInstruction,
+        input: historySteps,
+        tools: geminiTools,
+        store: false,
+        generation_config: { thinking_level: "low" }
+      });
+      const MAX_TOOL_ROUNDS = 3;
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const steps = latestInteraction.steps ?? [];
+        const fnCalls = steps.filter((s) => s.type === "function_call");
+        if (fnCalls.length === 0) break;
+        const fnResults = [];
+        for (const call of fnCalls) {
+          const callName = typeof call.name === "string" ? call.name : "";
+          const callId = typeof call.id === "string" ? call.id : `call_${round}_${fnResults.length}`;
+          const callArgs = call.arguments && typeof call.arguments === "object" && !Array.isArray(call.arguments) ? call.arguments : {};
+          const executed = executeMcpTool(callName, callArgs, mcpCtx);
+          if (executed.suggestedAction && !suggestedActions.some((a) => a.section === executed.suggestedAction.section)) {
+            suggestedActions.push(executed.suggestedAction);
+          }
+          const rawResultText = executed.content.map((c) => c.text).join("\n");
+          toolTraces.push({
+            name: callName,
+            arguments: callArgs,
+            summary: executed.summary,
+            ...executed.isError ? { isError: true } : {},
+            resultPreview: rawResultText.slice(0, 600)
+          });
+          fnResults.push({
+            type: "function_result",
+            call_id: callId,
+            name: callName,
+            result: rawResultText
+          });
+        }
+        historySteps = [...historySteps, ...steps, ...fnResults];
+        latestInteraction = await ctx.ai.interactions.create({
+          model: DEFAULT_GEMINI_MODEL,
+          system_instruction: systemInstruction,
+          input: historySteps,
+          tools: geminiTools,
+          store: false,
+          generation_config: { thinking_level: "low" }
+        });
+      }
+      recordGeminiSuccess(ctx.keyHash, ctx.keySource);
+      const replyText = latestInteraction.output_text?.trim() || "I checked the studio tools for you. Could you share a bit more detail about the room or style you have in mind?";
+      res.json({
+        reply: replyText,
+        toolCalls: toolTraces,
+        suggestedActions
+      });
+    } catch (err) {
+      const classified = classifyGeminiError(err);
+      recordGeminiFailure(ctx.keyHash, ctx.keySource, classified);
+      if (classified.code === "upstream_error") {
+        console.error("Chatbot error:", scrubSecrets(err instanceof Error ? err.message : classified.code));
+      }
+      res.status(classified.httpStatus).json({
+        error: classified.message,
+        code: classified.code
+      });
+    }
   });
   if (!isProd) {
     const { createServer: createViteServer } = await import("vite");

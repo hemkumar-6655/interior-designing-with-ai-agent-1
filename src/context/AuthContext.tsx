@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   browserLocalPersistence,
   browserSessionPersistence,
@@ -95,37 +95,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [serverAuth, setServerAuth] = useState<ServerAuthVerification | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const pendingRegistrationRef = useRef<{ email: string; fullName: string; phone: string } | null>(null);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  const hydrateUser = useCallback(async (user: User | null): Promise<{ record: FirestoreUserRecord | null; server: ServerAuthVerification | null }> => {
-    if (!user) {
-      setFirebaseUser(null);
-      setUserRecord(null);
-      setServerAuth(null);
-      return { record: null, server: null };
-    }
+  const hydrateUser = useCallback(
+    async (
+      user: User | null
+    ): Promise<{ record: FirestoreUserRecord | null; server: ServerAuthVerification | null; suspended?: boolean }> => {
+      if (!user) {
+        setFirebaseUser(null);
+        setUserRecord(null);
+        setServerAuth(null);
+        return { record: null, server: null };
+      }
 
-    setFirebaseUser(user);
-    const [server, record] = await Promise.all([
-      fetchServerAuthMe(user),
-      ensureUserProfileDoc({
-        uid: user.uid,
-        fullName: user.displayName || (user.email ? user.email.split('@')[0] : 'GRUHABUDDY Member'),
-        email: user.email || '',
-        phone: user.phoneNumber || '',
-        profileImage: user.photoURL && user.photoURL.startsWith('https://') ? user.photoURL : '',
-        emailVerified: user.emailVerified,
-      }).catch((err) => {
-        console.warn('Profile hydration warning:', err);
-        return null;
-      }),
-    ]);
+      const pending = pendingRegistrationRef.current;
+      const matchesPending =
+        pending && user.email && normalizeEmail(user.email) === normalizeEmail(pending.email);
 
-    setServerAuth(server);
-    setUserRecord(record);
-    return { record, server };
-  }, []);
+      const resolvedFullName =
+        (matchesPending ? pending.fullName : '') ||
+        user.displayName ||
+        (user.email ? user.email.split('@')[0] : 'GRUHABUDDY Member');
+      const resolvedPhone = (matchesPending ? pending.phone : '') || user.phoneNumber || '';
+
+      const [server, record] = await Promise.all([
+        fetchServerAuthMe(user),
+        ensureUserProfileDoc({
+          uid: user.uid,
+          fullName: resolvedFullName,
+          email: user.email || '',
+          phone: resolvedPhone,
+          profileImage: user.photoURL && user.photoURL.startsWith('https://') ? user.photoURL : '',
+          emailVerified: user.emailVerified,
+        }).catch((err) => {
+          console.warn('Profile hydration warning:', err);
+          return null;
+        }),
+      ]);
+
+      if (record?.accountStatus === 'SUSPENDED') {
+        await signOut(auth);
+        setFirebaseUser(null);
+        setUserRecord(null);
+        setServerAuth(null);
+        setAuthError('Your account is currently suspended. Please contact a GRUHABUDDY administrator.');
+        return { record, server: null, suspended: true };
+      }
+
+      setFirebaseUser(user);
+      setServerAuth(server);
+      setUserRecord(record);
+      return { record, server };
+    },
+    []
+  );
 
   useEffect(() => {
     void testConnection();
@@ -150,38 +175,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (params: { fullName: string; email: string; phone: string; password: string }) => {
       setAuthBusy(true);
       setAuthError(null);
+      const cleanName = params.fullName.trim();
+      const cleanEmail = normalizeEmail(params.email);
+      const cleanPhone = normalizePhone(params.phone);
+      pendingRegistrationRef.current = {
+        email: cleanEmail,
+        fullName: cleanName,
+        phone: cleanPhone,
+      };
       try {
         await setPersistence(auth, browserLocalPersistence);
-        const cred = await createUserWithEmailAndPassword(
-          auth,
-          normalizeEmail(params.email),
-          params.password
-        );
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, params.password);
         await updateProfile(cred.user, {
-          displayName: params.fullName.trim(),
+          displayName: cleanName,
         });
-        await ensureUserProfileDoc({
+        const ensured = await ensureUserProfileDoc({
           uid: cred.user.uid,
-          fullName: params.fullName.trim(),
-          email: normalizeEmail(params.email),
-          phone: normalizePhone(params.phone),
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
           profileImage: '',
           emailVerified: cred.user.emailVerified,
         });
+        // Guarantee entered name/phone persist even if onAuthStateChanged raced ahead
+        if (ensured.fullName !== cleanName || ensured.phone !== cleanPhone) {
+          await updateOwnUserProfileDoc({
+            uid: cred.user.uid,
+            fullName: cleanName,
+            phone: cleanPhone,
+            profileImage: ensured.profileImage,
+            emailVerified: cred.user.emailVerified,
+          }).catch((syncErr) => console.warn('Registration profile sync warning:', syncErr));
+        }
         try {
           await sendEmailVerification(cred.user);
         } catch (verifyErr) {
           console.warn('Verification email could not be sent:', verifyErr);
         }
-        const { record, server } = await hydrateUser(cred.user);
+        const { server } = await hydrateUser(cred.user);
         const effectiveRole: UserRole =
-          server?.isAdmin || (record?.role === 'ADMIN' && cred.user.emailVerified) ? 'ADMIN' : 'CUSTOMER';
+          server?.isAdmin && cred.user.emailVerified ? 'ADMIN' : 'CUSTOMER';
         return { ok: true, role: effectiveRole };
       } catch (err) {
         const message = mapFirebaseAuthError(err);
         setAuthError(message);
         return { ok: false, error: message };
       } finally {
+        pendingRegistrationRef.current = null;
         setAuthBusy(false);
       }
     },
@@ -202,14 +242,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           normalizeEmail(params.email),
           params.password
         );
-        const { record, server } = await hydrateUser(cred.user);
-        if (record?.accountStatus === 'SUSPENDED') {
-          await signOut(auth);
-          setUserRecord(null);
-          setServerAuth(null);
-          const msg = 'Your account is currently suspended. Please contact a GRUHABUDDY administrator.';
-          setAuthError(msg);
-          return { ok: false, error: msg };
+        const { server, suspended } = await hydrateUser(cred.user);
+        if (suspended) {
+          return {
+            ok: false,
+            error: 'Your account is currently suspended. Please contact a GRUHABUDDY administrator.',
+          };
         }
         if (cred.user.emailVerified) {
           void logActivitySafe({
@@ -221,9 +259,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             summary: 'Signed in via email and password',
           });
         }
-        const isResolvedAdmin = Boolean(
-          cred.user.emailVerified && (server?.isAdmin || record?.role === 'ADMIN')
-        );
+        const isResolvedAdmin = Boolean(cred.user.emailVerified && server?.isAdmin);
         return { ok: true, role: (isResolvedAdmin ? 'ADMIN' : 'CUSTOMER') as UserRole };
       } catch (err) {
         const message = mapFirebaseAuthError(err);
@@ -246,14 +282,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           rememberSession ? browserLocalPersistence : browserSessionPersistence
         );
         const cred = await signInWithPopup(auth, googleProvider);
-        const { record, server } = await hydrateUser(cred.user);
-        if (record?.accountStatus === 'SUSPENDED') {
-          await signOut(auth);
-          setUserRecord(null);
-          setServerAuth(null);
-          const msg = 'Your account is currently suspended. Please contact a GRUHABUDDY administrator.';
-          setAuthError(msg);
-          return { ok: false, error: msg };
+        const { server, suspended } = await hydrateUser(cred.user);
+        if (suspended) {
+          return {
+            ok: false,
+            error: 'Your account is currently suspended. Please contact a GRUHABUDDY administrator.',
+          };
         }
         if (cred.user.emailVerified) {
           void logActivitySafe({
@@ -265,9 +299,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             summary: 'Signed in via Google',
           });
         }
-        const isResolvedAdmin = Boolean(
-          cred.user.emailVerified && (server?.isAdmin || record?.role === 'ADMIN')
-        );
+        const isResolvedAdmin = Boolean(cred.user.emailVerified && server?.isAdmin);
         return { ok: true, role: (isResolvedAdmin ? 'ADMIN' : 'CUSTOMER') as UserRole };
       } catch (err) {
         const message = mapFirebaseAuthError(err);
@@ -311,9 +343,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!current) return { verified: false, isAdmin: false };
     await current.reload();
     await current.getIdToken(true);
-    const { record, server } = await hydrateUser(auth.currentUser);
+    const { server, suspended } = await hydrateUser(auth.currentUser);
+    if (suspended) return { verified: false, isAdmin: false };
     const verified = Boolean(auth.currentUser?.emailVerified);
-    const admin = Boolean(verified && (server?.isAdmin || record?.role === 'ADMIN'));
+    const admin = Boolean(verified && server?.isAdmin);
     return { verified, isAdmin: admin };
   }, [hydrateUser]);
 
@@ -353,8 +386,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isEmailVerified = Boolean(firebaseUser?.emailVerified);
-  const resolvedRole: UserRole =
-    isEmailVerified && (serverAuth?.isAdmin || userRecord?.role === 'ADMIN') ? 'ADMIN' : 'CUSTOMER';
+  // Server-verified authorization only: never elevate from client profile fields alone.
+  const resolvedRole: UserRole = isEmailVerified && serverAuth?.isAdmin ? 'ADMIN' : 'CUSTOMER';
   const isAdmin = canAccessAdminArea({
     role: resolvedRole,
     emailVerified: isEmailVerified,

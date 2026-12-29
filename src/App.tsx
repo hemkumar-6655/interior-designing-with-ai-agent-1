@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TopBar, type AppSection } from './components/TopBar';
 import { LandingView } from './components/LandingView';
+import { StudioChatbot, type ActiveRoomSummaryContext } from './components/StudioChatbot';
 import { DashboardView } from './components/DashboardView';
 import { AssetLibraryView } from './components/AssetLibraryView';
 import { CustomRoomModal } from './components/CustomRoomModal';
@@ -217,6 +218,25 @@ export default function App() {
   }, [preferences]);
 
   const currentScene = history.present;
+
+  const activeRoomSummary = useMemo<ActiveRoomSummaryContext>(
+    () => ({
+      name: currentScene.name,
+      roomType: currentScene.roomType,
+      width: currentScene.dimensions.width,
+      length: currentScene.dimensions.length,
+      height: currentScene.dimensions.height,
+      itemCount: currentScene.items.length,
+      floorMaterial: currentScene.surfaces.floorMaterial,
+      wallFinish: currentScene.surfaces.wallSurfaceType,
+      lightingPreset: currentScene.lighting.preset,
+      estimatedTotalUsd: currentScene.items.reduce(
+        (sum, item) => sum + (item.customPriceUsd ?? item.priceUsd),
+        0
+      ),
+    }),
+    [currentScene]
+  );
 
   const commitScene = useCallback((next: SceneDocument) => {
     setHistory((prev) => pushHistory(prev, syncActiveFloorIntoBuilding(next)));
@@ -939,25 +959,32 @@ export default function App() {
 
   if (section === 'landing') {
     return (
-      <LandingView
-        onStartDesigning={() => navigate('dashboard')}
-        onExploreDesigns={() => navigate('templates')}
-        onOpenLibrary={() => navigate('library')}
-        onOpenTemplate={handleOpenTemplate}
-        onOpenScan={() => navigate('scan')}
-        onOpenPlan={() => navigate('plan')}
-        onOpenPreferences={() => navigate('preferences')}
-        onOpenProfile={() => navigate('profile')}
-        onOpenLogin={() => {
-          setLoginNotice(null);
-          navigate('login');
-        }}
-        onOpenRegister={() => navigate('register')}
-        onOpenAdmin={() => navigate('admin')}
-        isAuthenticated={isAuthenticated}
-        isAdmin={isAdmin}
-        userDisplayName={userRecord?.fullName || firebaseUser?.displayName || undefined}
-      />
+      <>
+        <LandingView
+          onStartDesigning={() => navigate('dashboard')}
+          onExploreDesigns={() => navigate('templates')}
+          onOpenLibrary={() => navigate('library')}
+          onOpenTemplate={handleOpenTemplate}
+          onOpenScan={() => navigate('scan')}
+          onOpenPlan={() => navigate('plan')}
+          onOpenPreferences={() => navigate('preferences')}
+          onOpenProfile={() => navigate('profile')}
+          onOpenLogin={() => {
+            setLoginNotice(null);
+            navigate('login');
+          }}
+          onOpenRegister={() => navigate('register')}
+          onOpenAdmin={() => navigate('admin')}
+          isAuthenticated={isAuthenticated}
+          isAdmin={isAdmin}
+          userDisplayName={userRecord?.fullName || firebaseUser?.displayName || undefined}
+        />
+        <StudioChatbot
+          currentSection={section}
+          activeRoomSummary={activeRoomSummary}
+          onNavigate={navigate}
+        />
+      </>
     );
   }
 
@@ -1266,6 +1293,12 @@ export default function App() {
           {toast}
         </div>
       )}
+
+      <StudioChatbot
+        currentSection={section}
+        activeRoomSummary={activeRoomSummary}
+        onNavigate={navigate}
+      />
     </div>
   );
 }

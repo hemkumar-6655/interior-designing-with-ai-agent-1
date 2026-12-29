@@ -205,3 +205,17 @@ test('simulated security rules block all core escalation and spoofing payloads',
     false
   );
 });
+
+test('URL guard and Firebase Auth error mapper handle common failure scenarios', async () => {
+  const { isSafeHttpsUrl, mapFirebaseAuthError } = await import('./authValidation');
+
+  assert.equal(isSafeHttpsUrl(''), true);
+  assert.equal(isSafeHttpsUrl('https://example.com/avatar.png'), true);
+  assert.equal(isSafeHttpsUrl('http://example.com/avatar.png'), false);
+  assert.equal(isSafeHttpsUrl('javascript:alert(1)'), false);
+
+  assert.match(mapFirebaseAuthError({ code: 'auth/invalid-credential' }), /invalid email or password/i);
+  assert.match(mapFirebaseAuthError({ code: 'auth/email-already-in-use' }), /already exists/i);
+  assert.match(mapFirebaseAuthError({ code: 'auth/operation-not-allowed' }), /Email\/Password/i);
+  assert.match(mapFirebaseAuthError({ code: 'auth/unauthorized-domain' }), /Authorized domains/i);
+});

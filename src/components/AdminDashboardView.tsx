@@ -162,7 +162,7 @@ export function AdminDashboardView({ onBackWorkspace, onToast }: AdminDashboardV
       setUsers((prev) =>
         prev.map((u) => (u.uid === user.uid ? { ...u, role: 'ADMIN' } : u))
       );
-      onToast(`Granted ADMIN role to ${user.email}`);
+      onToast(`Granted Firestore admin record to ${user.email}. Also add to ADMIN_EMAILS (or set custom claim) for server API access.`);
     } catch (err) {
       onToast(formatFriendlyFirestoreError(err));
     } finally {
